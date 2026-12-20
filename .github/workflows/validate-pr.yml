@@ -43,6 +43,16 @@ jobs:
         shell: bash
         run: docker build --pull --file Containerfile --tag tor2-android-builder .
 
+      - name: Test isolated Rust policy core
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/build/vpn" \
+            --workdir /build/vpn \
+            tor2-android-builder \
+            cargo test --manifest-path core/Cargo.toml --locked --offline
+
       - name: Build pinned Onionmasq and release APK
         shell: bash
         run: |
