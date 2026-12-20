@@ -138,7 +138,8 @@ class VpnServiceLauncher(
                                 service as TorVpnServiceBinder
                             blockingQueue.put(binder.service)
                         } catch (e: InterruptedException) {
-                            e.printStackTrace()
+                            Thread.currentThread().interrupt()
+                            Log.w(TAG, "Interrupted while binding VPN service.")
                         }
                     }
                 }
