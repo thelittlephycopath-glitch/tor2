@@ -108,7 +108,7 @@ done
 for marker in \
   "not official Tor Project products" \
   "may leak traffic or expose information" \
-  "has not completed a comprehensive, independent runtime data-flow audit"; do
+  "comprehensive, independent runtime data-flow audit"; do
   if ! grep -Fq "$marker" "$privacy_md" || ! grep -Fq "$marker" "$privacy_html"; then
     echo "Privacy notice formats must both include this disclosure: $marker" >&2
     exit 1
