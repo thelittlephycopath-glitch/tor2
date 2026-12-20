@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest a focused improvement to the community Android build.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Feature requests should preserve clear upstream attribution and should not imply unverified anonymity or leak protection.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem should this solve?
+      description: Describe the user need, not just a proposed implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Explain what the app should do and how a user would observe it.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: How could this be tested?
+      description: Prefer repeatable tests that do not require sharing personal browsing or network data.
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+    validations:
+      required: false
