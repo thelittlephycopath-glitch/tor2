@@ -3,6 +3,8 @@
 
 *WARNING* This is experimental software, do not rely on it for anything other than testing and development. It may leak information and should not be relied on for anything sensitive!
 
+Read the [Privacy and Security Notice](doc/PRIVACY_POLICY.md) before testing. It applies only to this community build and documents known verification gaps.
+
 # Download and install a community-built APK
 
 **Experimental software:** this app may leak information. Use it only for testing, not sensitive activity.
