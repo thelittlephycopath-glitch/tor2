@@ -159,7 +159,10 @@ class TorVpnService : VpnService() {
                 else -> OnionMasq.setCountryCode(country.code)
             }
         } catch (exception: CountryCodeException) {
-            Log.e(TAG, "Failed to apply saved exit-node preference (" + exception.javaClass.simpleName + ")")
+            Log.e(
+                TAG,
+                "Failed to apply saved exit-node preference (${exception.javaClass.simpleName})"
+            )
             throw RuntimeException(exception)
         }
     }
@@ -301,7 +304,8 @@ class TorVpnService : VpnService() {
                 is NewConnectionEvent -> {
                     // Never retain source/destination addresses, app IDs, relay addresses,
                     // or relay identities in the user-visible session log—even in verbose mode.
-                    LogObservable.getInstance().addLog("New connection established (details redacted)")
+                    LogObservable.getInstance()
+                        .addLog("New connection established (details redacted)")
                 }
                 is FailedConnectionEvent -> {
                     // A failed app stream is not proof that the Tor tunnel or bridge failed.
@@ -583,7 +587,10 @@ class TorVpnService : VpnService() {
                 try {
                     builder.addDisallowedApplication(appPackage.packageName)
                 } catch (e: PackageManager.NameNotFoundException) {
-                    Log.w(TAG, "Unable to apply an app-routing entry (" + e.javaClass.simpleName + ")")
+                    Log.w(
+                        TAG,
+                        "Unable to apply an app-routing entry (${e.javaClass.simpleName})"
+                    )
                 }
             }
         }
