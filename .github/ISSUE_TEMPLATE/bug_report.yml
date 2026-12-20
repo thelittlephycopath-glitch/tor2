@@ -1,0 +1,67 @@
+name: Bug report
+description: Report a reproducible problem in the community Android build.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include browsing history, personal IP addresses, bridge lines, account identifiers, tokens, private keys, or unredacted packet captures. This is an experimental community build and may leak traffic.
+  - type: input
+    id: app_version
+    attributes:
+      label: App version or commit
+      description: Include the release tag or Git commit if known.
+      placeholder: "commit SHA or version"
+    validations:
+      required: true
+  - type: input
+    id: android_version
+    attributes:
+      label: Android version
+      placeholder: "e.g. Android 15"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device model (optional)
+      description: Do not include device serial numbers or other identifiers.
+    validations:
+      required: false
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the observed behavior without including sensitive traffic details.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use a test setup and avoid real accounts or sensitive activity.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant redacted logs (optional)
+      description: Remove IP addresses, bridge strings, URLs containing personal tokens, account identifiers, and other identifying data before posting.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: confirmation
+    attributes:
+      label: Safety and privacy check
+      options:
+        - label: I have removed personal and sensitive information from this report.
+          required: true
+        - label: I understand this app is experimental and is not verified for sensitive activity.
+          required: true
