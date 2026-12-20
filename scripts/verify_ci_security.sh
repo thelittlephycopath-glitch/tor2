@@ -25,7 +25,7 @@ for workflow in "${workflows[@]}"; do
       echo "External action must be pinned to a full 40-character commit SHA in $workflow: $line" >&2
       exit 1
     fi
-    if [[ ! "$line" =~ \\#[[:space:]]v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$) ]]; then
+    if [[ ! "$line" =~ \#[[:space:]]v[0-9]+\.[0-9]+\.[0-9]+([[:space:]]|$) ]]; then
       echo "Pinned action must carry a semantic version comment in $workflow: $line" >&2
       exit 1
     fi
