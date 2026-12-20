@@ -12,6 +12,12 @@ Thank you for considering a contribution to this community-maintained Android VP
 
 ## Pull request expectations
 
+Use the repository's pull request template. Put the linked issue in the first line using this exact format:
+
+```text
+Issue: #<issue_number>
+```
+
 Include:
 
 - A clear problem statement and a concise description of the change.
