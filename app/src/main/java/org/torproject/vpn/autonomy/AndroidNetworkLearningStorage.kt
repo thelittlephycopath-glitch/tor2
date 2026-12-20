@@ -14,6 +14,8 @@ class AndroidNetworkLearningStorage(context: Context) : NetworkLearningStorage {
 
     override fun read(): String? = preferences.getString(RECORDS_KEY, null)
 
+    // Keep the synchronous commit result: SharedPreferences KTX edit() discards that Boolean.
+    @Suppress("UseKtx")
     override fun write(value: String?) {
         val editor = preferences.edit()
         if (value == null) {
