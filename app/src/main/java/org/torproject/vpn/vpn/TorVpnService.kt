@@ -434,7 +434,6 @@ class TorVpnService : VpnService() {
                 if (tunInterface == null) {
                     handleException(
                         IllegalStateException("Android did not establish the VPN interface."),
-                        "Onionmasq error: Android did not establish the VPN interface.",
                         taskID
                     )
                     return@launch
@@ -448,7 +447,7 @@ class TorVpnService : VpnService() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    handleException(e, "Onionmasq error: ${e.message}", taskID)
+                    handleException(e, taskID)
                 } finally {
                     // If ownership was not transferred to native code, close the Android descriptor.
                     if (!descriptorDetached.get()) {
@@ -474,11 +473,11 @@ class TorVpnService : VpnService() {
                 throw IllegalStateException("startCoroutine exceeded timeout to launch")
             }
         } catch (e: Exception) {
-            handleException(e, "Failed to establish VPN.", taskID)
+            handleException(e, taskID)
         }
     }
 
-    private fun handleException(e: Exception, msg: String, taskID: Int) {
+    private fun handleException(e: Exception, taskID: Int) {
         recordAutonomyBridgeOutcome(succeeded = false)
         observeAutonomyEvent(AutonomyEventType.TUNNEL_FAILED)
         // Exception messages and stack traces can contain network or endpoint metadata.
