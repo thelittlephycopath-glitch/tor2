@@ -7,7 +7,7 @@ test -f "$SOURCE_PREFLIGHT"
 
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
-mkdir -p "$fixture/scripts" "$fixture/.github/workflows" "$fixture/app/src/main/res/xml"
+mkdir -p "$fixture/scripts" "$fixture/.github/workflows" "$fixture/app/src/main/res/xml" "$fixture/doc" "$fixture/app/src/main/assets/help"
 cp "$SOURCE_PREFLIGHT" "$fixture/scripts/verify_ci_security.sh"
 cat > "$fixture/app/src/main/AndroidManifest.xml" <<'XML'
 <manifest>
@@ -34,6 +34,24 @@ cat > "$fixture/app/src/main/res/xml/data_extraction_rules.xml" <<'XML'
 XML
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho build\n' > "$fixture/scripts/reproducible_build.sh"
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho dependencies\n' > "$fixture/scripts/reproducible_fetch_deps.sh"
+
+write_valid_privacy_notice() {
+  cat > "$fixture/doc/PRIVACY_POLICY.md" <<'MD'
+# Privacy and Security Notice for the gtor Community Build
+This community build may leak traffic or expose information.
+This repository and its APKs are not official Tor Project products.
+This project has not completed a comprehensive, independent runtime data-flow audit.
+MD
+  cat > "$fixture/app/src/main/assets/help/PRIVACY_POLICY.md.html" <<'HTML'
+<!doctype html>
+<html><body>
+<h1>Privacy and Security Notice for the gtor Community Build</h1>
+<p>This community build may leak traffic or expose information.</p>
+<p>This repository and its APKs are <strong>not official Tor Project products</strong>.</p>
+<p>This project has not completed a comprehensive, independent runtime data-flow audit.</p>
+</body></html>
+HTML
+}
 
 write_valid_workflows() {
   cat > "$fixture/.github/workflows/build-apk.yml" <<'YAML'
@@ -90,8 +108,9 @@ expect_failure() {
 }
 
 write_valid_workflows
+write_valid_privacy_notice
 bash "$fixture/scripts/verify_ci_security.sh"
-echo "PASS: accepts pinned action and guarded release"
+echo "PASS: accepts pinned action, guarded release, and transparent community privacy notice"
 
 # Mutable major tags must be rejected.
 cat > "$fixture/.github/workflows/test.yml" <<'YAML'
@@ -176,5 +195,22 @@ cat > "$fixture/app/src/main/res/xml/data_extraction_rules.xml" <<'XML'
 </data-extraction-rules>
 XML
 expect_failure "network-learning backup exclusion"
+
+# Community provenance and experimental warnings must be present in both privacy-notice formats.
+write_valid_workflows
+write_valid_privacy_notice
+sed -i 's/not official Tor Project products/official Tor Project products/' "$fixture/doc/PRIVACY_POLICY.md"
+expect_failure "missing community-build provenance"
+
+write_valid_workflows
+write_valid_privacy_notice
+sed -i 's/may leak traffic or expose information/is safe for all sensitive activity/' "$fixture/app/src/main/assets/help/PRIVACY_POLICY.md.html"
+expect_failure "missing experimental warning in bundled HTML"
+
+# The inherited policy's false developer attribution must not return.
+write_valid_workflows
+write_valid_privacy_notice
+printf '\n**Developer:** The Tor Project, Inc.\n' >> "$fixture/doc/PRIVACY_POLICY.md"
+expect_failure "false upstream developer attribution"
 
 echo "All CI security preflight fixtures passed."
