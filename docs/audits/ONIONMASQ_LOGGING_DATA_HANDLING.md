@@ -89,3 +89,32 @@ All links below refer to the immutable upstream commit `086d05145f5aa711ac300d04
 - [Rust onion-tunnel dns.rs](https://gitlab.torproject.org/tpo/core/onionmasq/-/blob/086d05145f5aa711ac300d04edc19c26360bac29/crates/onion-tunnel/src/dns.rs)
 - [Rust onion-tunnel parser.rs](https://gitlab.torproject.org/tpo/core/onionmasq/-/blob/086d05145f5aa711ac300d04edc19c26360bac29/crates/onion-tunnel/src/parser.rs)
 
+
+
+## Additional Android app-layer retention and export review
+
+This follow-up review checked the app manifest, backup-rule XML, logging screen, and log-list adapter at repository commit `b7d258322f9c4607a1925c7e4e8ed53d64e6b398`.
+
+| App component | Observed behavior | Boundary / limitation |
+| --- | --- | --- |
+| Android application backup | The manifest sets `android:allowBackup="false"`. | This is the app's declared backup setting. Device/OEM behavior and actual backup/restore execution were not tested here. |
+| Backup rule files | `backup_rules.xml` and `data_extraction_rules.xml` explicitly exclude `autonomy_network_learning_v1.xml` from the listed backup/transfer domains. | These rules concern that shared-preferences file; they are not a log-retention policy. The manifest's backup-disabled setting remains the primary declared control. |
+| In-app log rendering | `LoggingListAdapter.update()` copies the supplied log-item list into adapter memory and binds each item's content to the log text view. | This is UI memory, not evidence of disk persistence. The adapter does not itself write logs to a file. |
+| Clipboard export | The logging screen obtains `LogObservable.getLogStrings(true)` and calls `ClipboardManager.setPrimaryClip()` only from the toolbar Copy action. | This is a deliberate user-triggered export. No app-side clipboard-clear action was found in the inspected screen. Clipboard retention and access are controlled partly by Android and were not runtime-tested. |
+
+### Consequences
+
+- The app manifest currently declares Android backup disabled. Do not describe the two XML exclusions as proof that log data is excluded from backups; they explicitly name the network-learning preferences file, not the log list.
+- The inspected log list is sourced from the upstream process-memory singleton and rendered through an in-memory adapter. No app-side log-file writer was identified in these inspected classes.
+- Copying logs moves their contents to the Android clipboard. Users should be warned that copied diagnostics may contain raw native logcat lines, because the upstream reader described above does not redact them.
+- The absence of a clipboard-clear call in `LoggingFragment` does not establish how long Android retains clipboard contents. That requires device/API-level testing.
+
+### App source references
+
+All links below are pinned to the reviewed tor2 commit:
+
+- [LoggingFragment.kt — explicit clipboard copy action](https://github.com/thelittlephycopath-glitch/tor2/blob/b7d258322f9c4607a1925c7e4e8ed53d64e6b398/app/src/main/java/org/torproject/vpn/ui/logging/LoggingFragment.kt#L55-L70)
+- [AndroidManifest.xml — backup disabled and backup-rule declarations](https://github.com/thelittlephycopath-glitch/tor2/blob/b7d258322f9c4607a1925c7e4e8ed53d64e6b398/app/src/main/AndroidManifest.xml#L35-L49)
+- [backup_rules.xml — network-learning preference exclusion](https://github.com/thelittlephycopath-glitch/tor2/blob/b7d258322f9c4607a1925c7e4e8ed53d64e6b398/app/src/main/res/xml/backup_rules.xml)
+- [data_extraction_rules.xml — cloud-backup and device-transfer exclusions](https://github.com/thelittlephycopath-glitch/tor2/blob/b7d258322f9c4607a1925c7e4e8ed53d64e6b398/app/src/main/res/xml/data_extraction_rules.xml)
+- [LoggingListAdapter.kt — in-memory list update and UI binding](https://github.com/thelittlephycopath-glitch/tor2/blob/b7d258322f9c4607a1925c7e4e8ed53d64e6b398/app/src/main/java/org/torproject/vpn/ui/logging/data/LoggingListAdapter.kt#L45-L90)
