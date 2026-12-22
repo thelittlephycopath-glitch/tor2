@@ -1,9 +1,9 @@
 package org.torproject.vpn.overlay
 
+import kotlin.random.Random
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
 
 /**
  * Adversarial-input tests: hostile or truncated packets must be rejected, never throw.
