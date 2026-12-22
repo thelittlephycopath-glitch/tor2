@@ -121,6 +121,34 @@ if grep -Fq '**Developer:** The Tor Project, Inc.' "$privacy_md" ||
   exit 1
 fi
 
+# VPN service logging must not re-import raw native logcat or write endpoint/app metadata.
+for source in \
+  app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt \
+  app/src/main/java/org/torproject/vpn/vpn/VpnServiceLauncher.kt; do
+  if [[ ! -f "$source" ]]; then
+    echo "Missing VPN logging source: $source" >&2
+    exit 1
+  fi
+  for forbidden in \
+    "LogHelper" \
+    "logHelper" \
+    "printStackTrace" \
+    "proxySrc" \
+    "proxyDst" \
+    "torDst" \
+    "event.appId" \
+    "ed_identity" \
+    "rsa_identity" \
+    "R.string.new_connection" \
+    "R.string.failed_connection" \
+    "R.string.closed_connection"; do
+    if grep -Fq "$forbidden" "$source"; then
+      echo "Forbidden sensitive-logging pattern '$forbidden' found in $source." >&2
+      exit 1
+    fi
+  done
+done
+
 for script in scripts/reproducible_build.sh scripts/reproducible_fetch_deps.sh; do
   bash -n "$script"
 done

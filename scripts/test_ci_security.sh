@@ -34,6 +34,21 @@ cat > "$fixture/app/src/main/res/xml/data_extraction_rules.xml" <<'XML'
 XML
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho build\n' > "$fixture/scripts/reproducible_build.sh"
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho dependencies\n' > "$fixture/scripts/reproducible_fetch_deps.sh"
+mkdir -p "$fixture/app/src/main/java/org/torproject/vpn/vpn"
+
+write_valid_vpn_logging() {
+  cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
+package org.torproject.vpn.vpn
+class TorVpnService {
+  fun log() { LogObservable.getInstance().addLog("New connection established (details redacted)") }
+}
+KT
+  cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/VpnServiceLauncher.kt" <<'KT'
+package org.torproject.vpn.vpn
+class VpnServiceLauncher
+KT
+}
+write_valid_vpn_logging
 
 write_valid_privacy_notice() {
   cat > "$fixture/doc/PRIVACY_POLICY.md" <<'MD'
@@ -212,5 +227,54 @@ write_valid_workflows
 write_valid_privacy_notice
 printf '\n**Developer:** The Tor Project, Inc.\n' >> "$fixture/doc/PRIVACY_POLICY.md"
 expect_failure "false upstream developer attribution"
+
+# VPN service logging must not re-import raw native logcat or write endpoint metadata.
+cat > "$fixture/app/src/main/res/xml/data_extraction_rules.xml" <<'XML'
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="sharedpref" path="autonomy_network_learning_v1.xml" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="sharedpref" path="autonomy_network_learning_v1.xml" />
+  </device-transfer>
+</data-extraction-rules>
+XML
+write_valid_workflows
+write_valid_privacy_notice
+write_valid_workflows
+write_valid_privacy_notice
+write_valid_vpn_logging
+cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
+package org.torproject.vpn.vpn
+import org.torproject.onionmasq.logging.LogHelper
+class TorVpnService
+KT
+expect_failure "raw native logcat ingestion in VPN service"
+
+write_valid_workflows
+write_valid_privacy_notice
+write_valid_vpn_logging
+cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
+package org.torproject.vpn.vpn
+class TorVpnService {
+  fun log(event: Any) { addLog("${event.proxySrc} -> ${event.proxyDst}") }
+}
+KT
+expect_failure "endpoint metadata in VPN session log"
+
+write_valid_workflows
+write_valid_privacy_notice
+write_valid_vpn_logging
+cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/VpnServiceLauncher.kt" <<'KT'
+package org.torproject.vpn.vpn
+class VpnServiceLauncher {
+  fun fail(e: Exception) { e.printStackTrace() }
+}
+KT
+expect_failure "raw stack trace logging in VPN launcher"
+
+write_valid_vpn_logging
+bash "$fixture/scripts/verify_ci_security.sh"
+echo "PASS: accepts redacted VPN logging"
 
 echo "All CI security preflight fixtures passed."
