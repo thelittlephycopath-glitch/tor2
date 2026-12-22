@@ -1,10 +1,12 @@
 package org.torproject.vpn.ui.configure
 
 import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Log
 import android.view.View
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -20,6 +22,8 @@ import org.torproject.vpn.ui.configure.model.ConfigureFragmentViewModel
 import org.torproject.vpn.ui.navigation.Destination
 import org.torproject.vpn.utils.navigateSafe
 import org.torproject.vpn.utils.setStatusBarColor
+import org.torproject.vpn.vpn.OverlayLabVpnService
+import org.torproject.vpn.vpn.VpnStatusObservable
 
 class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
     companion object {
@@ -146,5 +150,30 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
 
     override fun onExitLocationClicked(v: View) {
         requireContext().navigateTo(Destination.ExitSelection)
+    }
+
+    override fun onOverlayLabClicked(v: View) {
+        val context = v.context
+        if (OverlayLabVpnService.isRunning()) {
+            context.startService(
+                Intent(context, OverlayLabVpnService::class.java)
+                    .setAction(OverlayLabVpnService.ACTION_STOP)
+            )
+            return
+        }
+        if (VpnStatusObservable.isVPNActive()) {
+            Toast.makeText(context, R.string.overlay_lab_stop_tor_first, Toast.LENGTH_LONG).show()
+            return
+        }
+        val consent = VpnService.prepare(context)
+        if (consent != null) {
+            // The user must consent first; the next tap starts the lab.
+            startActivity(consent)
+            return
+        }
+        context.startService(
+            Intent(context, OverlayLabVpnService::class.java)
+                .setAction(OverlayLabVpnService.ACTION_START)
+        )
     }
 }

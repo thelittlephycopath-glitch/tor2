@@ -261,8 +261,14 @@ pub fn may_egress(frame: &OverlayFrame) -> bool {
 
 /// Minimum IPv4 header length in bytes.
 pub const MIN_HEADER_BYTES: usize = 20;
+/// IANA protocol number for ICMP.
+pub const ICMP_PROTOCOL: u8 = 1;
 const CHECKSUM_OFFSET: usize = 10;
 const VALID_HEADER_SUM: u16 = 0xFFFF;
+const ICMP_ECHO_REQUEST: u8 = 8;
+const ICMP_ECHO_REPLY: u8 = 0;
+const ICMP_MIN_BYTES: usize = 8;
+const REPLY_TTL: u8 = 64;
 
 /// A structurally validated IPv4 header.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -331,6 +337,51 @@ pub fn forward_ipv4(packet: &[u8]) -> Option<Vec<u8>> {
     forwarded[CHECKSUM_OFFSET] = (checksum >> 8) as u8;
     forwarded[CHECKSUM_OFFSET + 1] = checksum as u8;
     Some(forwarded)
+}
+
+/// Builds an ICMP echo reply for a well-formed IPv4 echo request, or `None` for anything else.
+///
+/// This is the only packet the overlay never generates from outside itself: addresses are
+/// swapped, the TTL is reset, and both checksums are recomputed. The caller's slice is never
+/// modified, and no reply is generated for non-echo, malformed, or checksum-invalid input.
+pub fn build_echo_reply(packet: &[u8]) -> Option<Vec<u8>> {
+    let header = parse_ipv4(packet)?;
+    if header.protocol != ICMP_PROTOCOL {
+        return None;
+    }
+    if ones_complement_sum(&packet[..header.payload_offset]) != VALID_HEADER_SUM {
+        return None;
+    }
+    let offset = header.payload_offset;
+    let icmp_length = header.total_length - offset;
+    if icmp_length < ICMP_MIN_BYTES {
+        return None;
+    }
+    if packet[offset] != ICMP_ECHO_REQUEST || packet[offset + 1] != 0 {
+        return None;
+    }
+    if ones_complement_sum(&packet[offset..offset + icmp_length]) != VALID_HEADER_SUM {
+        return None;
+    }
+
+    let mut reply = packet[..header.total_length].to_vec();
+    reply.swap(12, 16);
+    reply.swap(13, 17);
+    reply.swap(14, 18);
+    reply.swap(15, 19);
+    reply[8] = REPLY_TTL;
+    reply[offset] = ICMP_ECHO_REPLY;
+    reply[offset + 2] = 0;
+    reply[offset + 3] = 0;
+    let icmp_checksum = !ones_complement_sum(&reply[offset..offset + icmp_length]);
+    reply[offset + 2] = (icmp_checksum >> 8) as u8;
+    reply[offset + 3] = icmp_checksum as u8;
+    reply[CHECKSUM_OFFSET] = 0;
+    reply[CHECKSUM_OFFSET + 1] = 0;
+    let header_checksum = !ones_complement_sum(&reply[..offset]);
+    reply[CHECKSUM_OFFSET] = (header_checksum >> 8) as u8;
+    reply[CHECKSUM_OFFSET + 1] = header_checksum as u8;
+    Some(reply)
 }
 
 /// One's complement 16-bit sum; a valid IPv4 header sums to `0xFFFF`.
@@ -712,6 +763,71 @@ mod tests {
         assert_eq!(parse_ipv4(&forwarded).unwrap().payload_offset, 24);
         assert_eq!(forwarded.len(), 30);
         assert_eq!(header_sum(&forwarded[..24]), 0xFFFF);
+    }
+
+    fn icmp_echo_request(kind: u8, code: u8, payload_size: usize) -> Vec<u8> {
+        let icmp_length = 8 + payload_size;
+        let total_length = 20 + icmp_length;
+        let mut bytes = vec![0u8; total_length];
+        bytes[0] = 0x45;
+        bytes[2] = (total_length >> 8) as u8;
+        bytes[3] = total_length as u8;
+        bytes[8] = 64;
+        bytes[9] = ICMP_PROTOCOL;
+        write_u32(&mut bytes, 12, HOST_A);
+        write_u32(&mut bytes, 16, HOST_B);
+        bytes[20] = kind;
+        bytes[21] = code;
+        bytes[24] = 0x12;
+        bytes[25] = 0x34;
+        for index in 0..payload_size {
+            bytes[28 + index] = 0x60 + index as u8;
+        }
+        let icmp_sum = checksum(&bytes[20..20 + icmp_length]);
+        bytes[22] = (icmp_sum >> 8) as u8;
+        bytes[23] = icmp_sum as u8;
+        let header_sum = checksum(&bytes[..20]);
+        bytes[10] = (header_sum >> 8) as u8;
+        bytes[11] = header_sum as u8;
+        bytes
+    }
+
+    #[test]
+    fn echo_request_produces_a_valid_reply_with_swapped_addresses() {
+        let request = icmp_echo_request(8, 0, 8);
+        let reply = build_echo_reply(&request).unwrap();
+
+        let header = parse_ipv4(&reply).unwrap();
+        assert_eq!(header.source_address, HOST_B);
+        assert_eq!(header.destination_address, HOST_A);
+        assert_eq!(header.ttl, 64);
+        assert_eq!(header.protocol, ICMP_PROTOCOL);
+        assert_eq!(reply[20], 0);
+        assert_eq!(header_sum(&reply[..20]), 0xFFFF);
+        assert_eq!(header_sum(&reply[20..]), 0xFFFF);
+        assert_eq!(request[24..], reply[24..]);
+        assert_eq!(request[20], 8);
+    }
+
+    #[test]
+    fn non_echo_and_truncated_packets_get_no_reply() {
+        assert!(build_echo_reply(&icmp_echo_request(0, 0, 4)).is_none());
+        assert!(build_echo_reply(&icmp_echo_request(8, 1, 4)).is_none());
+        assert!(build_echo_reply(&packet(64, 17, 4, 0)).is_none());
+        assert!(build_echo_reply(&[]).is_none());
+        let truncated = icmp_echo_request(8, 0, 4)[..24].to_vec();
+        assert!(build_echo_reply(&truncated).is_none());
+    }
+
+    #[test]
+    fn corrupted_checksums_get_no_reply() {
+        let mut corrupted_icmp = icmp_echo_request(8, 0, 4);
+        corrupted_icmp[28] = corrupted_icmp[28].wrapping_add(1);
+        assert!(build_echo_reply(&corrupted_icmp).is_none());
+
+        let mut corrupted_header = icmp_echo_request(8, 0, 4);
+        corrupted_header[12] = corrupted_header[12].wrapping_add(1);
+        assert!(build_echo_reply(&corrupted_header).is_none());
     }
 
     #[test]

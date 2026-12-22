@@ -64,6 +64,23 @@ if [[ -f local.properties ]]; then
 fi
 
 ./gradlew clean
+
+# Stage the Rust JNI core as a prebuilt library for the app's single ABI. AGP packages
+# app/src/main/jniLibs automatically, and the Kotlin side falls back to its own implementation
+# if loading fails at runtime. The pinned builder installs cargo-ndk, the NDK, and the target.
+if [[ "$IS_CONTAINER" -eq 1 ]] || cargo ndk --version >/dev/null 2>&1; then
+  rm -rf app/src/main/jniLibs/arm64-v8a
+  export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-z,max-page-size=16384"
+  # cargo-ndk resolves the crate from the working directory, so build from the crate root.
+  (
+    cd rust/gtor-jni
+    cargo ndk -t arm64-v8a -o ../../app/src/main/jniLibs build --release
+  )
+  test -f app/src/main/jniLibs/arm64-v8a/libgtor_jni.so
+else
+  echo "cargo-ndk unavailable; building without the Rust JNI bridge."
+fi
+
 # Unit tests are run by the validation workflow against the app's configured debug variant.
 # This project does not expose a release unit-test task, so do not request one here.
 ENFORCE_LOCAL_MAVEN=1 ./gradlew assembleRelease

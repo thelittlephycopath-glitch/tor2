@@ -21,3 +21,6 @@ deps/
 # Generated test resources
 /app/src/main/res/layout/test.xml
 /app/src/main/res/xml/test_scene.xml
+
+# Native library staged into the APK by the reproducible build
+/app/src/main/jniLibs/

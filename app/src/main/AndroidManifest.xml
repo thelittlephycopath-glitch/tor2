@@ -120,6 +120,13 @@
             </intent-filter>
         </service>
 
+        <!-- Lab-only overlay VPN mode: captures only 10.255.0.0/24 and never emits packets. -->
+        <service
+            android:name="org.torproject.vpn.vpn.OverlayLabVpnService"
+            android:exported="false"
+            android:foregroundServiceType="systemExempted"
+            tools:ignore="ForegroundServicePermission" />
+
         <service
             android:name=".ui.quicksettings.TorVPNTileService"
             android:label="@string/app_name"
