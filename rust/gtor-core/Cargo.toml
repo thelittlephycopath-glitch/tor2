@@ -1,0 +1,12 @@
+[package]
+name = "gtor-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pure decision and packet-handling core for the gtor privacy lab; no Android dependencies."
+license = "BSD-3-Clause"
+
+[dependencies]
+
+[profile.release]
+overflow-checks = true
