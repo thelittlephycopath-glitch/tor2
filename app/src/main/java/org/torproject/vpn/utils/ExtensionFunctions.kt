@@ -66,7 +66,8 @@ fun NavController.navigateSafe(@IdRes action: Int, args: Bundle? = null): Boolea
         navigate(action, args)
         true
     } catch (t: Throwable) {
-        Log.e("TorVPN navigation", "Navigation failed: ${t.localizedMessage}")
+        // Messages may embed route arguments; log the failure type only.
+        Log.e("TorVPN navigation", "Navigation failed (${t.javaClass.simpleName})")
         false
     }
 }
@@ -75,7 +76,8 @@ fun NavController.navigateSafe(action: NavDirections): Boolean {
         navigate(action)
         true
     } catch (t: Throwable) {
-        Log.e("TorVPN navigation", "Navigation failed: ${t.localizedMessage}")
+        // Messages may embed route arguments; log the failure type only.
+        Log.e("TorVPN navigation", "Navigation failed (${t.javaClass.simpleName})")
         false
     }
 }

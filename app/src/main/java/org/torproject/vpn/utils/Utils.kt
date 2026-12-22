@@ -492,7 +492,7 @@ fun getIconForPackage(
             context.packageManager.defaultActivityIcon.toBitmap(96, 96)
         }
     } catch (exception: Exception) {
-        Log.e(TAG, "Failed to get icon for package!", exception)
+        Log.e(TAG, "Failed to get icon (${exception.javaClass.simpleName})")
         context.packageManager.defaultActivityIcon.toBitmap(96, 96)
     }.asImageBitmap()
 }

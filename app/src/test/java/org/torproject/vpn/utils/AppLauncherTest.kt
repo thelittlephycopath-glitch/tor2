@@ -92,7 +92,8 @@ class AppLauncherTest {
         appLauncher(app)
 
         verify { context.startActivity(intent) }
-        verify { Log.e(AppLauncher.TAG, "Failed to launch ${app.packageName}", exception) }
+        // App identities are user data; only the failure type is logged.
+        verify { Log.e(AppLauncher.TAG, "Failed to launch app (ActivityNotFoundException)") }
         coVerify { snackBarHostState.showSnackbar(message = "Failed to open app") }
     }
 }
