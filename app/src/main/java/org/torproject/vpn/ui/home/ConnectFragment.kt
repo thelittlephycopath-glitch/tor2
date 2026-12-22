@@ -1,6 +1,7 @@
 package org.torproject.vpn.ui.home
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
@@ -160,27 +161,8 @@ class ConnectFragment : Fragment(), SharedPreferences.OnSharedPreferenceChangeLi
         }
 
         // Small tactile feedback keeps the original connect control and its click handling intact.
-        binding.tvConnectActionBtn.apply {
-            elevation = getDpInPx(requireContext(), 5f).toFloat()
-            setOnTouchListener { touchedView, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> touchedView.animate()
-                        .scaleX(0.97f)
-                        .scaleY(0.97f)
-                        .setDuration(90L)
-                        .setInterpolator(DecelerateInterpolator())
-                        .start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touchedView.animate()
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(150L)
-                        .setInterpolator(DecelerateInterpolator())
-                        .start()
-                }
-                // Do not consume the event; XML data binding still handles the actual VPN action.
-                false
-            }
-        }
+        binding.tvConnectActionBtn.elevation = getDpInPx(requireContext(), 5f).toFloat()
+        installPressAnimation(binding.tvConnectActionBtn)
 
         binding.lifecycleOwner = viewLifecycleOwner
         binding.viewModel = connectFragmentViewModel
@@ -325,6 +307,28 @@ class ConnectFragment : Fragment(), SharedPreferences.OnSharedPreferenceChangeLi
     override fun onResume() {
         super.onResume()
         connectFragmentViewModel.checkIsPrivateDnsEnforced()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installPressAnimation(view: View) {
+        view.setOnTouchListener { touchedView, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> touchedView.animate()
+                    .scaleX(0.97f)
+                    .scaleY(0.97f)
+                    .setDuration(90L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touchedView.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(150L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .start()
+            }
+            // Do not consume the event; XML data binding still handles the actual VPN action.
+            false
+        }
     }
 
     override fun onDestroyView() {
