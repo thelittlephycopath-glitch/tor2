@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod autonomy;
 pub mod leak;
 pub mod overlay;
 pub mod recovery;

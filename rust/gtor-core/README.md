@@ -12,6 +12,7 @@ This crate mirrors the Android-free logic that also exists in Kotlin under
 | `overlay` | `overlay/OverlayAddressPlan.kt`, `overlay/VirtualOverlaySwitch.kt`, `overlay/OverlayIpv4.kt` | address containment (`10.255.0.0/24`, RFC 2544 `198.18.0.0/15`), userspace switch with port cap and rate window, bounds-checked IPv4 parsing/forwarding with checksum |
 | `recovery` | `autonomy/RecoveryBackoffPolicy.kt`, `autonomy/AutomaticRecoveryPlanner.kt`, `autonomy/BridgeLineRotation.kt` | bounded exponential backoff, retry planning, bridge-line permutation |
 | `leak` | `autonomy/LeakVerificationGate.kt` | freshness and fail-closed control checks for caller-supplied leak evidence |
+| `autonomy` | `autonomy/ManualBridgeTransportClassifier.kt`, `autonomy/BridgeHealthLedger.kt`, `autonomy/AutonomousPolicyEngine.kt` (ranking only), `autonomy/TorCircuitRefreshPlanner.kt` | bridge-line classification, bounded transport health learning, deterministic bridge ranking, advisory circuit-refresh planning |
 
 ## Why Rust, and why not the whole app
 
