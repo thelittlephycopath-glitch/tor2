@@ -41,7 +41,7 @@ write_valid_overlay() {
   cat > "$fixture/app/src/main/java/org/torproject/vpn/overlay/VirtualOverlaySwitch.kt" <<'KT'
 package org.torproject.vpn.overlay
 class VirtualOverlaySwitch {
-  fun allowsLab(address: Long): Boolean = address in 0x0AFFFF01L..0x0AFFFFFEL
+  fun allowsLab(address: Long): Boolean = address in 0x0AFF0001L..0x0AFF00FEL
 }
 KT
 }

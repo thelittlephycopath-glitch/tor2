@@ -10,9 +10,9 @@ package org.torproject.vpn.overlay
  */
 object OverlayAddressPlan {
     const val LIMITED_BROADCAST: Long = 0xFFFFFFFFL
-    const val LAB_SUBNET_BROADCAST: Long = 0x0AFFFFFFL
-    private const val LAB_SUBNET_FIRST_HOST: Long = 0x0AFFFF01L
-    private const val LAB_SUBNET_LAST_HOST: Long = 0x0AFFFFFEL
+    const val LAB_SUBNET_BROADCAST: Long = 0x0AFF00FFL
+    private const val LAB_SUBNET_FIRST_HOST: Long = 0x0AFF0001L
+    private const val LAB_SUBNET_LAST_HOST: Long = 0x0AFF00FEL
     private const val RFC2544_START: Long = 0xC6120000L
     private const val RFC2544_END: Long = 0xC613FFFFL
     private const val RESERVED_CLASS_E_START: Long = 0xF0000000L

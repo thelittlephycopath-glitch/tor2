@@ -72,7 +72,8 @@ class VirtualOverlaySwitchTest {
         assertTrue(switch.submit("a", frame(hostA, ip(240, 0, 0, 1))).isEmpty())
         assertTrue(switch.submit("a", frame(hostA, hostB, hopLimit = 0)).isEmpty())
 
-        assertEquals(1L, switch.droppedInvalidSource)
+        // Two submits had a bad source: an unknown port id, then a mismatched source address.
+        assertEquals(2L, switch.droppedInvalidSource)
         assertEquals(2L, switch.droppedInvalidTarget)
         assertEquals(1L, switch.droppedHopLimit)
         assertEquals(0L, switch.framesDelivered)
