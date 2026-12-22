@@ -113,7 +113,7 @@ class AppRoutingViewModel(
         try {
             OnionMasq.refreshCircuits()
         } catch (exception: ProxyStoppedException) {
-            Log.e(TAG, "Failed to refresh circuit", exception)
+            Log.e(TAG, "Failed to refresh circuit (${exception.javaClass.simpleName})")
         }
     }
 

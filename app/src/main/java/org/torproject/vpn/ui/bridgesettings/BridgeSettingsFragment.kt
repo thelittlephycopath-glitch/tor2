@@ -125,7 +125,7 @@ class BridgeSettingsFragment :
         try {
             startActivity(intent)
         } catch (e: ActivityNotFoundException) {
-            LogObservable.getInstance().addLog("No email client found: ${e.message}")
+            LogObservable.getInstance().addLog("No email client found")
             Toast.makeText(v.context, R.string.error_no_email_client, Toast.LENGTH_LONG).show()
         }
     }

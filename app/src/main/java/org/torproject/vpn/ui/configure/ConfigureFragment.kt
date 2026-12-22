@@ -3,6 +3,7 @@ package org.torproject.vpn.ui.configure
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -133,7 +134,8 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
                 }
             )
         }.onFailure {
-            it.printStackTrace()
+            // Stack traces can embed paths and environment details; log the type only.
+            Log.w(TAG, "Unable to open VPN settings (${it.javaClass.simpleName})")
         }
     }
 

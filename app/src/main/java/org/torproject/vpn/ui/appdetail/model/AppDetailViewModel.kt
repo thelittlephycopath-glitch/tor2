@@ -101,7 +101,7 @@ class AppDetailViewModel(
                 OnionMasq.refreshCircuitsForApp(app.uid.toLong())
             }
         } catch (exception: ProxyStoppedException) {
-            Log.e(TAG, "Failed to refresh circuit", exception)
+            Log.e(TAG, "Failed to refresh circuit (${exception.javaClass.simpleName})")
         }
     }
 
