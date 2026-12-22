@@ -17,6 +17,7 @@ import org.torproject.vpn.ui.approuting.data.AppManager
 import org.torproject.vpn.utils.PreferenceHelper
 import org.torproject.vpn.utils.getDisplayLabel
 import org.torproject.vpn.vpn.ConnectionState.CONNECTED
+import org.torproject.vpn.vpn.VpnServiceCommand
 import org.torproject.vpn.vpn.VpnStatusObservable
 
 class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(application) {
@@ -39,6 +40,21 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
         viewModelScope,
         SharingStarted.Lazily,
         preferenceHelper.startOnBoot
+    )
+
+    val automaticRecovery: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.AUTOMATIC_RECOVERY == changedKey) {
+                trySend(preferenceHelper.automaticRecovery)
+            }
+        }
+        trySend(preferenceHelper.automaticRecovery)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.automaticRecovery
     )
 
     val verboseLogs: StateFlow<Boolean> = callbackFlow {
@@ -84,6 +100,15 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
     fun onStartOnBootChanged(compoundButton: CompoundButton, isChecked: Boolean) {
         if (compoundButton.isPressed) {
             preferenceHelper.startOnBoot = isChecked
+        }
+    }
+
+    fun onAutomaticRecoveryChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.automaticRecovery = isChecked
+            if (!isChecked) {
+                VpnServiceCommand.cancelPendingRecovery(application)
+            }
         }
     }
 
