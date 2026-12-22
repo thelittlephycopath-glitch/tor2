@@ -58,6 +58,20 @@ jobs:
             tor2-android-builder \
             env BUILD_AAB=0 bash scripts/reproducible_build.sh
 
+      - name: Compile Android instrumentation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/build/vpn" \
+            --volume "${RUNNER_TEMP}/tor2-gradle:/root/.gradle" \
+            --volume "${RUNNER_TEMP}/tor2-cargo/registry:/root/.cargo/registry" \
+            --volume "${RUNNER_TEMP}/tor2-cargo/git:/root/.cargo/git" \
+            --volume "${RUNNER_TEMP}/tor2-maven/repository:/root/.m2/repository" \
+            --workdir /build/vpn \
+            tor2-android-builder \
+            bash -lc './gradlew :app:assembleDebugAndroidTest --no-configuration-cache'
+
       - name: Run unit tests, ktlint, Android lint, and staging build
         shell: bash
         run: |
