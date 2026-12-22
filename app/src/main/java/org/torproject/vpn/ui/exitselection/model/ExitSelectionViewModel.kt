@@ -68,7 +68,8 @@ class ExitSelectionViewModel(private val preferenceHelper: PreferenceHelper) : V
             OnionMasq.refreshCircuits()
             preferenceHelper.exitNodeCountry = country
         } catch (exception: Exception) {
-            Log.e(TAG, "Failed to set exit for ${country.code}", exception)
+            // Exception messages may embed endpoint details; log the failure type only.
+            Log.e(TAG, "Failed to set exit node (${exception.javaClass.simpleName})")
         }
     }
 

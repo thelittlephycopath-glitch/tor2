@@ -171,12 +171,13 @@ for source in "${overlay_sources[@]}"; do
 done
 
 # Stack traces can embed paths, endpoints, and environment details; log a type name instead.
-if grep -RIn 'printStackTrace' app/src/main/java; then
+if grep -RInE 'printStackTrace|stackTraceToString' app/src/main/java; then
   echo "Raw stack-trace printing is forbidden in app sources." >&2
   exit 1
 fi
 # The copyable in-app session log must not interpolate exception messages or other runtime data.
-if grep -RInE 'addLog\([^)]*[$][{]' app/src/main/java; then
+# This is line-based best-effort deterrence: an interpolation split across lines is not detected.
+if grep -RInE 'addLog\(.*[$][{]' app/src/main/java; then
   echo "The copyable session log must not interpolate runtime values." >&2
   exit 1
 fi

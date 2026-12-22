@@ -321,6 +321,26 @@ expect_failure "runtime interpolation in the copyable session log"
 
 write_valid_vpn_logging
 write_valid_overlay
+cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
+package org.torproject.vpn.vpn
+class TorVpnService {
+  fun log(e: Exception) { addLog(prefix() + "${e.message}") }
+}
+KT
+expect_failure "runtime interpolation after a nested call in the copyable session log"
+
+write_valid_vpn_logging
+write_valid_overlay
+cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
+package org.torproject.vpn.vpn
+class TorVpnService {
+  fun fail(e: Exception): String = e.stackTraceToString()
+}
+KT
+expect_failure "stack-trace string conversion in app sources"
+
+write_valid_vpn_logging
+write_valid_overlay
 bash "$fixture/scripts/verify_ci_security.sh"
 
 echo "All CI security preflight fixtures passed."

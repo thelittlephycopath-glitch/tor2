@@ -40,6 +40,7 @@ class ExitSelectionViewModelTest {
         Dispatchers.setMain(dispatcher)
 
         mockkStatic(Log::class)
+        every { Log.e(any(), any()) } returns 0
         every { Log.e(any(), any(), any()) } returns 0
 
         mockkStatic(OnionMasq::class)
