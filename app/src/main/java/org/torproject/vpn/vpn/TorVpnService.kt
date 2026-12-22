@@ -52,6 +52,7 @@ import org.torproject.vpn.R
 import org.torproject.vpn.autonomy.AndroidEnvironmentMonitor
 import org.torproject.vpn.autonomy.AndroidLeakVerificationProbe
 import org.torproject.vpn.autonomy.AndroidResourceMonitor
+import org.torproject.vpn.autonomy.AutomaticRecoveryPlanner
 import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
@@ -91,6 +92,9 @@ class TorVpnService : VpnService() {
 
     @Volatile
     private var autonomyOnionMasqStartAttempted = false
+
+    @Volatile
+    private var privacyPostureNotified = false
     private var autonomyEnvironmentMonitor: AndroidEnvironmentMonitor? = null
     private var autonomyResourceMonitor: AndroidResourceMonitor? = null
     private val privacyPostureProbe by lazy { AndroidLeakVerificationProbe(this) }
@@ -307,6 +311,8 @@ class TorVpnService : VpnService() {
                     if (event.isReadyForTraffic && event.bootstrapPercent == 100) {
                         recordAutonomyBridgeOutcome(succeeded = true)
                         preferenceHelper.recoveryAttempts = 0
+                        VpnServiceCommand.cancelPendingRecovery(this@TorVpnService)
+                        notificationManager.cancelRecoveryScheduled()
                         VpnStatusObservable.update(ConnectionState.CONNECTED)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_READY)
                         coroutineScope.launch { checkPrivacyPosture() }
@@ -512,13 +518,22 @@ class TorVpnService : VpnService() {
     }
 
     private fun scheduleAutomaticRecoveryIfEnabled() {
-        if (!preferenceHelper.automaticRecovery) {
-            return
-        }
-        val nextAttempt = preferenceHelper.recoveryAttempts + 1
-        val delayMillis = recoveryBackoffPolicy.delayBeforeAttempt(nextAttempt) ?: return
-        preferenceHelper.recoveryAttempts = nextAttempt
-        VpnServiceCommand.startVpnDelayed(this, delayMillis, automaticRecovery = true)
+        val plan = AutomaticRecoveryPlanner.plan(
+            enabled = preferenceHelper.automaticRecovery,
+            attemptsSoFar = preferenceHelper.recoveryAttempts,
+            manualBridgeLines = if (preferenceHelper.bridgeType == BridgeType.Manual) {
+                preferenceHelper.bridgeLines
+            } else {
+                emptyList()
+            },
+            backoffPolicy = recoveryBackoffPolicy
+        ) ?: return
+        preferenceHelper.recoveryAttempts = plan.nextAttempt
+        // Retry with the next configured line first; order only, nothing is dropped.
+        plan.rotatedBridgeLines?.let { preferenceHelper.bridgeLines = it }
+        VpnServiceCommand.startVpnDelayed(this, plan.delayMillis, automaticRecovery = true)
+        notificationManager.notifyRecoveryScheduled()
+        LogObservable.getInstance().addLog("Automatic recovery scheduled")
     }
 
     private fun recordAutonomyBridgeOutcome(succeeded: Boolean) {
@@ -555,11 +570,13 @@ class TorVpnService : VpnService() {
      * would leave traffic uncovered during a tunnel outage. Never changes routing or releases traffic.
      */
     private fun checkPrivacyPosture() {
+        if (privacyPostureNotified) return
         val snapshot = runCatching { privacyPostureProbe.collectSnapshot() }.getOrNull() ?: return
         val issues = PrivacyPostureAdvisor.assess(snapshot)
         if (issues.contains(PrivacyPostureIssue.ALWAYS_ON_VPN_NOT_CONFIGURED) ||
             issues.contains(PrivacyPostureIssue.LOCKDOWN_NOT_ENABLED)
         ) {
+            privacyPostureNotified = true
             notificationManager.notifyPrivacyPostureGap()
         }
     }

@@ -144,6 +144,19 @@ class VirtualOverlaySwitchTest {
     }
 
     @Test
+    fun portLimitBoundsBroadcastFanOut() {
+        val switch = VirtualOverlaySwitch(maxPorts = 2)
+        assertTrue(switch.attachPort("a", hostA))
+        assertTrue(switch.attachPort("b", hostB))
+        assertFalse(switch.attachPort("c", hostC))
+        assertEquals(2, switch.portCount())
+
+        val deliveries = switch.submit("a", frame(hostA, OverlayAddressPlan.LIMITED_BROADCAST))
+        assertEquals(1, deliveries.size)
+        assertEquals("b", deliveries[0].portId)
+    }
+
+    @Test
     fun egressGuardRejectsBroadcastsAndOutOfRangeDestinations() {
         assertTrue(OverlayEgressGuard.mayEgress(frame(hostA, hostB)))
         assertFalse(

@@ -149,9 +149,12 @@ class AppRoutingViewModelTest {
         viewModel.onEvent(AppRoutingViewModel.Event.RefreshCircuits)
         runCurrent()
 
-        // Verify that OnionMasq.refreshCircuits() was called, and ProxyStoppedException was caught and logged without crashing
+        // Verify that OnionMasq.refreshCircuits() was called, and ProxyStoppedException was caught and logged without crashing.
+        // Only the exception type is logged: messages may contain endpoint or environment details.
         verify(exactly = 1) { OnionMasq.refreshCircuits() }
-        verify(exactly = 1) { Log.e("AppRoutingViewModel", "Failed to refresh circuit", exception) }
+        verify(exactly = 1) {
+            Log.e("AppRoutingViewModel", "Failed to refresh circuit (ProxyStoppedException)")
+        }
     }
 
     @Test

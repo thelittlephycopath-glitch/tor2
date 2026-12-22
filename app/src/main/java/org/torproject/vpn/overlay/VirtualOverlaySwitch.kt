@@ -28,11 +28,13 @@ data class OverlayFrame(
 class VirtualOverlaySwitch(
     private val clockMillis: () -> Long = { 0L },
     private val maxFramesPerWindow: Int = DEFAULT_MAX_FRAMES_PER_WINDOW,
-    private val rateWindowMillis: Long = DEFAULT_RATE_WINDOW_MILLIS
+    private val rateWindowMillis: Long = DEFAULT_RATE_WINDOW_MILLIS,
+    private val maxPorts: Int = DEFAULT_MAX_PORTS
 ) {
     init {
         require(maxFramesPerWindow > 0) { "Frame budget must be positive" }
         require(rateWindowMillis > 0L) { "Rate window must be positive" }
+        require(maxPorts > 0) { "Port limit must be positive" }
     }
 
     data class Delivery(val portId: String, val frame: OverlayFrame)
@@ -57,10 +59,14 @@ class VirtualOverlaySwitch(
     var droppedUnknownUnicast: Long = 0L
         private set
 
-    /** Attaches a port only for an allowed unicast host address; duplicates are rejected. */
+    /**
+     * Attaches a port only for an allowed unicast host address. Duplicate ids or addresses and
+     * anything beyond the port limit are rejected, which also bounds broadcast fan-out.
+     */
     fun attachPort(portId: String, address: Long): Boolean {
         require(portId.isNotBlank()) { "Port id cannot be blank" }
         if (!OverlayAddressPlan.isAllowedHost(address)) return false
+        if (ports.size >= maxPorts) return false
         if (ports.containsKey(portId) || addressToPort.containsKey(address)) return false
         ports[portId] = Port(portId, address)
         addressToPort[address] = portId
@@ -136,6 +142,7 @@ class VirtualOverlaySwitch(
     companion object {
         const val DEFAULT_MAX_FRAMES_PER_WINDOW = 64
         const val DEFAULT_RATE_WINDOW_MILLIS = 1_000L
+        const val DEFAULT_MAX_PORTS = 32
     }
 }
 

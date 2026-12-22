@@ -89,8 +89,9 @@ class BridgeBotViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.e(TAG, "Error fetching bridges: ${error.message}", error)
-                LogObservable.getInstance().addLog("Error fetching bridges: ${error.message}")
+                // Exception messages may embed request URLs, endpoints, or environment details.
+                Log.e(TAG, "Error fetching bridges (${error.javaClass.simpleName})")
+                LogObservable.getInstance().addLog("Error fetching bridges")
                 _state.update {
                     it.copy(
                         errorMessage = R.string.error_fetching_bridges,
