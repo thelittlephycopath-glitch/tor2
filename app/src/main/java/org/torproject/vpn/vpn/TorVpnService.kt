@@ -55,6 +55,7 @@ import org.torproject.vpn.autonomy.AndroidResourceMonitor
 import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
+import org.torproject.vpn.autonomy.BridgeLineRotation
 import org.torproject.vpn.autonomy.ManualBridgeTransportClassifier
 import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
 import org.torproject.vpn.autonomy.PrivacyPostureIssue
@@ -518,6 +519,13 @@ class TorVpnService : VpnService() {
         val nextAttempt = preferenceHelper.recoveryAttempts + 1
         val delayMillis = recoveryBackoffPolicy.delayBeforeAttempt(nextAttempt) ?: return
         preferenceHelper.recoveryAttempts = nextAttempt
+        if (preferenceHelper.bridgeType == BridgeType.Manual) {
+            val lines = preferenceHelper.bridgeLines
+            if (lines.size > 1) {
+                // Retry with the next configured line first; order only, nothing is dropped.
+                preferenceHelper.bridgeLines = BridgeLineRotation.rotate(lines)
+            }
+        }
         VpnServiceCommand.startVpnDelayed(this, delayMillis, automaticRecovery = true)
     }
 
