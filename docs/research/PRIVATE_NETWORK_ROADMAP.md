@@ -10,7 +10,7 @@ Landed in `main` via PR #29:
   notice, README/install fixes, CI logging guard with fixtures, and the
   `AutonomyActionDispatcher` fail-closed seam.
 
-In review (PR #30):
+Landed in `main` via PR #30:
 
 - Privacy posture notification: after `TUNNEL_READY`, a read-only path snapshot produces a generic
   notification when Always-on VPN or lockdown is missing. No routing changes and no metadata.
@@ -20,8 +20,18 @@ In review (PR #30):
 - Opt-in automatic recovery: Configure toggle (default off) schedules bounded WorkManager retries
   with network constraint, single pending work, and attempt reset on success/manual start.
 
-Still open: real leak-verification evidence, traffic-release gating, automatic bridge failover,
-paired speed measurements, overlay `VpnService` mode, and APK release publication.
+In the follow-up stack:
+
+- Copyable-log hardening: exception messages and stack traces replaced by type-only logcat lines,
+  plus CI rules forbidding `printStackTrace` and `${}` interpolation inside `addLog(...)`.
+- Recovery refinements: the retry decision is a pure `AutomaticRecoveryPlanner`, manual bridge
+  lines rotate per retry (order only), a notification explains the scheduled retry, stale pending
+  retries are cancelled on success, and the posture notice is deduplicated per session.
+- Overlay refinements: bounds-checked IPv4 header parse/forward with checksum verification, and a
+  port cap that bounds broadcast fan-out. Still no sockets or routing.
+
+Still open: real leak-verification evidence, traffic-release gating, cross-transport bridge
+failover, paired speed measurements, overlay `VpnService` mode, and APK release publication.
 
 ## Honest constraints
 
