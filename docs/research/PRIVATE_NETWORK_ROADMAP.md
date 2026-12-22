@@ -1,0 +1,79 @@
+# Private Network, Privacy, and Speed Roadmap (gtor)
+
+Status: draft plan. Nothing here is promoted or claimed working until the linked gates pass.
+
+## Honest constraints
+
+- **No VPN makes traffic "unseeable".** The ceiling for anonymity here is Tor's threat model.
+  gtor cannot beat the Tor network, hide traffic patterns from a global adversary, or accelerate
+  Tor relays. What the app controls is what it leaks *before* and *around* Tor: logs, backups,
+  metadata, bridge selection, and reconnect behavior.
+- **Speed:** the bulk of latency/throughput is Tor circuits and bridges. App-side wins are
+  faster recovery, working-bridge reuse, and removing app overhead. Any speed claim needs a
+  paired measurement in the same run; none is made yet.
+- **"Our own network":** practical and buildable as a private overlay over Tor (onion services
+  plus self-hosted bridges and an opt-in lab overlay). It is not a new anonymity network.
+
+## Phase 0 — Privacy hardening (landing now)
+
+- PR #17: lint fix (merged).
+- PR #21: redact endpoint/relay/app metadata from the session log and startup diagnostics.
+- PR #27: stop ingesting raw Onionmasq logcat into the copyable in-app log.
+- PR #18: replace the inherited Tor Project privacy policy with a community-build notice and
+  CI guards that forbid the false attribution.
+- Follow-up: enforce the redaction rules in `scripts/verify_ci_security.sh` with fixtures so the
+  raw-logcat/endpoint-metadata patterns cannot return.
+
+## Phase 1 — Experimental autonomy becomes fail-closed execution
+
+Current state: `AutonomyActionGate` suppresses almost every action (`ACTION_NOT_IMPLEMENTED`).
+`AndroidLeakVerificationProbe` deliberately returns all-false enforcement evidence.
+
+1. Add an `AutonomyActionDispatcher` owned by the VPN service, serialized on the service handler.
+2. Implement the two always-approved fail-closed actions for real:
+   - `KEEP_TRAFFIC_BLOCKED`: build the TUN without a route until the leak gate passes.
+   - `SUPPRESS_COVER_TRAFFIC`: no cover traffic while unverified.
+3. Implement `NOTIFY_USER` and `ALLOW_CAPTIVE_PORTAL_ONLY` behind explicit config flags.
+4. Keep `RESTORE_VERIFIED_TUNNELED_TRAFFIC` blocked until the probe produces real evidence; do
+   not fake the evidence booleans.
+5. Unit tests: dispatcher serialization, gate-to-executor mapping, default-off behavior, and
+   fail-closed regression tests (no traffic released on missing/stale/failed evidence).
+
+## Phase 2 — Recovery and bridge failover executors
+
+1. Wire `AutonomyRecoveryPlanner` / `RecoveryBackoffPolicy` into a real restart path that
+   respects the backoff and single-pending-attempt guarantees.
+2. Wire `BridgeHealthLedger` into bridge selection: remember only locally which bridge line
+   last succeeded (no logging of bridge contents, no persistence beyond app-private prefs) and
+   fail over to the next healthy line on repeated bootstrap failure.
+3. Add tests for the planner/dispatcher and an offline CI check that bridge strings are never
+   written to logs.
+
+## Phase 3 — Speed (honest, measured)
+
+1. Instrument bootstrap duration and recovery duration in the in-memory journal only.
+2. Reduce reconnect latency: reuse the last working bridge line and skip redundant stops;
+   keep the backoff bounded.
+3. Remove app-side overhead on the connection path (no verbose log formatting when disabled,
+   no per-event allocations in hot handlers).
+4. Gate any change with a paired measurement on the emulator smoke harness; do not claim
+   "accelerated internet" from unpaired single runs.
+
+## Phase 4 — Private network of our own (lab-only overlay)
+
+1. Userspace virtual L2 switch inside the app: virtual ports, ARP, strict per-port rate/TTL
+   caps, broadcast emulation contained to the switch.
+2. Address plan limited to RFC 2544 (`198.18.0.0/15`) or `10.255.0.0/24`; `255.255.255.255`
+   never forwarded outside the switch.
+3. Route only the overlay subnet in a separate experimental `VpnService` mode (default off);
+   encapsulate overlay frames inside the Onionmasq tunnel.
+4. Static CI guard: overlay routes must stay in the benchmark ranges; sockets must not escape
+   to real interfaces.
+5. Later: private services over Tor onion services plus self-hosted bridges, so testers get a
+   private reachable space without exposing anything to the public internet.
+
+## Phase 5 — Distribution
+
+1. Re-enable the manual `build-apk` workflow on `main` after the privacy PRs land.
+2. Produce debug-signed staging APKs from `main` and verify them on the emulator smoke job.
+3. Publish a new release only with `publish_release=true`; keep the ephemeral-key warning.

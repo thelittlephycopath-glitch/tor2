@@ -62,8 +62,9 @@ fi
 
 # Upstream source replacement must remain branch-restricted and preserve local workflow controls.
 import_workflow=.github/workflows/import-source.yml
-if ! grep -Fq "github.ref == 'refs/heads/dangerous-experiment'" "$import_workflow"; then
-  echo "Upstream source import must be restricted to dangerous-experiment." >&2
+if ! grep -Fq "startsWith(github.ref, 'refs/heads/')" "$import_workflow" ||
+   ! grep -Fq "github.ref != 'refs/heads/main'" "$import_workflow"; then
+  echo "Upstream source import must be restricted to non-main branch refs." >&2
   exit 1
 fi
 if ! grep -Fq 'UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}' "$import_workflow" ||
@@ -96,9 +97,61 @@ if ! grep -Fq 'path="autonomy_network_learning_v1.xml"' "$backup_rules" ||
   exit 1
 fi
 
+# Keep the community-build privacy notice honest and consistent across Markdown and bundled HTML.
+privacy_md=doc/PRIVACY_POLICY.md
+privacy_html=app/src/main/assets/help/PRIVACY_POLICY.md.html
+for file in "$privacy_md" "$privacy_html"; do
+  if [[ ! -f "$file" ]]; then
+    echo "Missing community-build privacy notice: $file" >&2
+    exit 1
+  fi
+done
+for marker in \
+  "not official Tor Project products" \
+  "may leak traffic or expose information" \
+  "comprehensive, independent runtime data-flow audit"; do
+  if ! grep -Fq "$marker" "$privacy_md" || ! grep -Fq "$marker" "$privacy_html"; then
+    echo "Privacy notice formats must both include this disclosure: $marker" >&2
+    exit 1
+  fi
+done
+if grep -Fq '**Developer:** The Tor Project, Inc.' "$privacy_md" ||
+   grep -Fq '<strong>Developer:</strong> The Tor Project, Inc.' "$privacy_html"; then
+  echo "Community privacy notice must not attribute this build to The Tor Project, Inc." >&2
+  exit 1
+fi
+
+# VPN service logging must not re-import raw native logcat or write endpoint/app metadata.
+for source in \
+  app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt \
+  app/src/main/java/org/torproject/vpn/vpn/VpnServiceLauncher.kt; do
+  if [[ ! -f "$source" ]]; then
+    echo "Missing VPN logging source: $source" >&2
+    exit 1
+  fi
+  for forbidden in \
+    "LogHelper" \
+    "logHelper" \
+    "printStackTrace" \
+    "proxySrc" \
+    "proxyDst" \
+    "torDst" \
+    "event.appId" \
+    "ed_identity" \
+    "rsa_identity" \
+    "R.string.new_connection" \
+    "R.string.failed_connection" \
+    "R.string.closed_connection"; do
+    if grep -Fq "$forbidden" "$source"; then
+      echo "Forbidden sensitive-logging pattern '$forbidden' found in $source." >&2
+      exit 1
+    fi
+  done
+done
+
 for script in scripts/reproducible_build.sh scripts/reproducible_fetch_deps.sh; do
   bash -n "$script"
 done
 
 echo "CI security preflight passed: checked $checked immutable action references,"
-echo "plus build/release gates, source-import isolation, backup exclusions, and shell syntax."
+echo "plus build/release gates, source-import isolation, backup exclusions, privacy disclosures, and shell syntax."

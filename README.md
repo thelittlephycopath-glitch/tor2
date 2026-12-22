@@ -3,16 +3,19 @@
 
 *WARNING* This is experimental software, do not rely on it for anything other than testing and development. It may leak information and should not be relied on for anything sensitive!
 
+Read the [Privacy and Security Notice](doc/PRIVACY_POLICY.md) before testing. It applies only to this community build and documents known verification gaps.
+
 # Download and install a community-built APK
 
 **Experimental software:** this app may leak information. Use it only for testing, not sensitive activity.
 
 ## Downloading the APK
 
-1. Open the [gtor APK workflow](https://github.com/thelittlephycopath-glitch/tor2/actions/workflows/build-apk.yml).
-2. Open the latest **successful** “Build gtor APK” run.
-3. Under **Artifacts**, download and extract `gtor-debug-signed-apks`.
-4. On Android, open the extracted APK and approve installation. Choose the universal APK when available; otherwise use the APK matching your device's CPU architecture.
+APK builds are currently paused while backend and privacy work lands, so no current APK is available. The newest published build is `tor2-build-88` (2026-10-24); it does **not** include the later privacy hardening and still records native logcat output and connection metadata in the copyable session log.
+
+1. Open the [Releases page](https://github.com/thelittlephycopath-glitch/tor2/releases) and pick the latest release.
+2. Download the APK for your device: `app-arm64-v8a-release-debug-signed.apk` for most modern phones (much smaller), or `app-universal-release-debug-signed.apk` if unsure.
+3. On Android, open the downloaded APK and approve installation.
 
 These are community-built APKs signed with a temporary debug key, not official Tor Project releases. Each build uses a new key, so upgrading from an earlier community build may require uninstalling it first. Do not install these over an official Tor-signed version unless you understand the consequences.
 
@@ -72,8 +75,8 @@ To build the app the Android SDK is required and the command line tool ADB is re
 For now the build and installation steps are as easy as:
 1. Get the repository:
 ```
-    git clone https://gitlab.torproject.org/tpo/applications/vpn.git`
-    cd vpn
+    git clone https://github.com/thelittlephycopath-glitch/tor2.git
+    cd tor2
 ```
 2. create a [personal access token](https://docs.gitlab.com/ee/security/token_overview.html#personal-access-tokens) with the permission `read_api`
 3. configure access to AndroidOnionmasq with one of:
