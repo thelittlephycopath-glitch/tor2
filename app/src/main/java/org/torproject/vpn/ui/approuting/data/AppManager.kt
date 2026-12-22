@@ -166,7 +166,7 @@ class AppManager(private val context: Context) {
         } catch (_: PackageManager.NameNotFoundException) {
             return false
         } catch (exception: Exception) {
-            Log.e(TAG, "Error verifying app signature", exception)
+            Log.e(TAG, "Error verifying app signature (${exception.javaClass.simpleName})")
             return false
         }
 
