@@ -1,12 +1,9 @@
 package org.torproject.vpn.ui.logging
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
-import androidx.core.content.getSystemService
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
@@ -19,6 +16,7 @@ import org.torproject.vpn.R
 import org.torproject.vpn.databinding.FragmentLoggingBinding
 import org.torproject.vpn.ui.logging.data.LoggingListAdapter
 import org.torproject.vpn.utils.PreferenceHelper
+import org.torproject.vpn.utils.SensitiveClipboard
 import org.torproject.vpn.utils.applyInsetsToViewPadding
 import org.torproject.vpn.utils.setStatusBarColor
 
@@ -64,9 +62,8 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
             when (item.itemId) {
                 R.id.copy -> {
                     val logs = logObservable.getLogStrings(true)
-                    requireActivity().getSystemService<ClipboardManager>()?.apply {
-                        setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), logs))
-                    }
+                    // Mark the clip sensitive and clear it shortly after copying.
+                    SensitiveClipboard.copy(requireContext(), getString(R.string.app_name), logs)
                     // Android 13+ has its own Toasts to confirm copy to clipboard
                     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
                         Snackbar.make(
