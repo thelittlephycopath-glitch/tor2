@@ -92,6 +92,9 @@ class TorVpnService : VpnService() {
 
     @Volatile
     private var autonomyOnionMasqStartAttempted = false
+
+    @Volatile
+    private var privacyPostureNotified = false
     private var autonomyEnvironmentMonitor: AndroidEnvironmentMonitor? = null
     private var autonomyResourceMonitor: AndroidResourceMonitor? = null
     private val privacyPostureProbe by lazy { AndroidLeakVerificationProbe(this) }
@@ -308,6 +311,7 @@ class TorVpnService : VpnService() {
                     if (event.isReadyForTraffic && event.bootstrapPercent == 100) {
                         recordAutonomyBridgeOutcome(succeeded = true)
                         preferenceHelper.recoveryAttempts = 0
+                        VpnServiceCommand.cancelPendingRecovery(this@TorVpnService)
                         VpnStatusObservable.update(ConnectionState.CONNECTED)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_READY)
                         coroutineScope.launch { checkPrivacyPosture() }
@@ -527,6 +531,7 @@ class TorVpnService : VpnService() {
             }
         }
         VpnServiceCommand.startVpnDelayed(this, delayMillis, automaticRecovery = true)
+        LogObservable.getInstance().addLog("Automatic recovery scheduled")
     }
 
     private fun recordAutonomyBridgeOutcome(succeeded: Boolean) {
@@ -563,11 +568,13 @@ class TorVpnService : VpnService() {
      * would leave traffic uncovered during a tunnel outage. Never changes routing or releases traffic.
      */
     private fun checkPrivacyPosture() {
+        if (privacyPostureNotified) return
         val snapshot = runCatching { privacyPostureProbe.collectSnapshot() }.getOrNull() ?: return
         val issues = PrivacyPostureAdvisor.assess(snapshot)
         if (issues.contains(PrivacyPostureIssue.ALWAYS_ON_VPN_NOT_CONFIGURED) ||
             issues.contains(PrivacyPostureIssue.LOCKDOWN_NOT_ENABLED)
         ) {
+            privacyPostureNotified = true
             notificationManager.notifyPrivacyPostureGap()
         }
     }
