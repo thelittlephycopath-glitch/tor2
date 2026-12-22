@@ -15,6 +15,11 @@ on:
         required: true
         type: boolean
         default: false
+      run_emulator_smoke:
+        description: Boot an emulator and smoke-test the APK (needs an arm64 runner; the APK is arm64-v8a only)
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -199,15 +204,21 @@ jobs:
             bash -lc 'ENFORCE_LOCAL_MAVEN=1 ./gradlew :app:testDebugUnitTest :app:ktlintCheck :app:lintDebug :app:assembleStaging --no-configuration-cache'
 
       - name: Set up Java for Android emulator tooling
+        if: ${{ inputs.run_emulator_smoke }}
         uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
         with:
           distribution: temurin
           java-version: '21'
 
+      # The disk-space step above removes the preinstalled SDK, so install into a writable path.
       - name: Set up Android SDK tooling
+        if: ${{ inputs.run_emulator_smoke }}
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        env:
+          ANDROID_SDK_ROOT: ${{ runner.temp }}/android-sdk
 
       - name: Boot Android emulator and smoke-test the signed APK
+        if: ${{ inputs.run_emulator_smoke }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
