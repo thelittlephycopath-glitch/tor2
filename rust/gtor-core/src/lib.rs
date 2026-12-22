@@ -1,0 +1,16 @@
+//! Pure decision and packet-handling core for the gtor privacy lab.
+//!
+//! This crate mirrors the Android-free logic that also lives in Kotlin under
+//! `app/src/main/java/org/torproject/vpn/{overlay,autonomy}`. It performs no I/O: no Android
+//! APIs, no JNI, no sockets, no file system. Every function is deterministic and side-effect
+//! free, so the same inputs always produce the same outputs.
+//!
+//! The Kotlin implementation remains the shipping one until a reviewed JNI bridge replaces it.
+//! This crate exists so the logic can be compiled, tested, fuzzed, and audited in Rust first.
+
+#![forbid(unsafe_code)]
+
+pub mod autonomy;
+pub mod leak;
+pub mod overlay;
+pub mod recovery;
