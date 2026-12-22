@@ -1,0 +1,16 @@
+[package]
+name = "gtor-jni"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "JNI bridge exposing the pure gtor core to the Android app."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+gtor-core = { path = "../gtor-core" }
+jni = "0.21"
+
+[profile.release]
+overflow-checks = true
