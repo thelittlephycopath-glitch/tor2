@@ -85,7 +85,7 @@ on:
         required: true
 jobs:
   import-source:
-    if: ${{ github.ref == 'refs/heads/dangerous-experiment' }}
+    if: ${{ startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main' }}
     steps:
       - name: validate source revision
         env:

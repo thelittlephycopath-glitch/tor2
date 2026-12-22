@@ -17,8 +17,9 @@ concurrency:
 
 jobs:
   import-source:
-    # Source imports must stay isolated from main until the full plan is verified.
-    if: ${{ github.ref == 'refs/heads/dangerous-experiment' }}
+    # Source imports must stay isolated from main until the full plan is verified:
+    # only branch refs other than main may run this push-capable import job.
+    if: ${{ startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/main' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout tor2 workspace
