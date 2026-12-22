@@ -46,7 +46,6 @@ import org.torproject.onionmasq.events.FailedConnectionEvent
 import org.torproject.onionmasq.events.NewConnectionEvent
 import org.torproject.onionmasq.events.NewDirectoryEvent
 import org.torproject.onionmasq.events.OnionmasqEvent
-import org.torproject.onionmasq.logging.LogHelper
 import org.torproject.onionmasq.logging.LogObservable
 import org.torproject.vpn.BuildConfig
 import org.torproject.vpn.R
@@ -76,7 +75,6 @@ class TorVpnService : VpnService() {
     }
 
     private lateinit var notificationManager: VpnNotificationManager
-    private lateinit var logHelper: LogHelper
     private lateinit var appManager: AppManager
     private lateinit var preferenceHelper: PreferenceHelper
     private lateinit var connectivityHandler: ConnectivityHandler
@@ -139,7 +137,6 @@ class TorVpnService : VpnService() {
         super.onCreate()
         Log.d(TAG, "service: onCreate")
         notificationManager = VpnNotificationManager(this)
-        logHelper = LogHelper()
         appManager = AppManager(this)
         preferenceHelper = PreferenceHelper(this)
         logObservable = LogObservable.getInstance()
@@ -274,7 +271,6 @@ class TorVpnService : VpnService() {
         startCoroutineScope.cancel()
         OnionMasq.stop()
         removeObservers()
-        logHelper.stopLog()
         timer?.cancel()
         timer = null
         VpnStatusObservable.reset()
@@ -464,7 +460,8 @@ class TorVpnService : VpnService() {
                 Log.v(TAG, "service ($taskID): previous Tor session hopefully stopped...")
             } else {
                 Log.v(TAG, "service ($taskID): Tor session not yet running... starting")
-                logHelper.readLog()
+                // Do not ingest raw Onionmasq logcat lines into the app's copyable session log.
+                // Native diagnostics may contain bridge configuration and network metadata.
                 createObservers()
                 startListeningObservers()
                 timer?.cancel()
