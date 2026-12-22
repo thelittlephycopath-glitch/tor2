@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import org.torproject.onionmasq.logging.LogObservable
 import org.torproject.vpn.vpn.TorVpnService.Companion.ACTION_START_VPN
 import org.torproject.vpn.vpn.TorVpnService.Companion.ACTION_STOP_VPN
+import org.torproject.vpn.vpn.TorVpnService.Companion.EXTRA_AUTOMATIC_RECOVERY
 
 /**
  * VpnServiceLauncher is a Worker that reduces the risks of running into ForegroundService related exceptions
@@ -49,6 +50,7 @@ class VpnServiceLauncher(
         if (command != ACTION_START_VPN && command != ACTION_STOP_VPN) {
             return@withContext Result.success()
         }
+        val automaticRecovery = inputData.getBoolean(EXTRA_AUTOMATIC_RECOVERY, false)
 
         Log.d(TAG, "VpnLauncher called with action $command")
         var vpnServiceConnection: TorVpnServiceConnection? = null
@@ -73,6 +75,7 @@ class VpnServiceLauncher(
             val handler = Handler(Looper.myLooper() ?: Looper.getMainLooper(), callback)
             intent.putExtra("handler", Messenger(handler))
             intent.putExtra("taskID", taskID)
+            intent.putExtra(EXTRA_AUTOMATIC_RECOVERY, automaticRecovery)
             intent.action = command
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 appContext.startForegroundService(intent)

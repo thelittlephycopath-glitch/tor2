@@ -23,6 +23,8 @@ class PreferenceHelper(context: Context) {
         const val EXIT_NODE_COUNTRIES = "exit_node_countries"
         const val VERBOSE_LOGGING = "verbose_logging"
         const val RECENT_SEARCHES = "recent_searches"
+        const val AUTOMATIC_RECOVERY = "automatic_recovery"
+        const val RECOVERY_ATTEMPTS = "recovery_attempts"
 
         private const val PREF_VERSION = 1 // BUMP THIS MANUALLY ON ADDING NEW MIGRATION STEP
         private const val MIGRATION_VERSION = "migration_version"
@@ -113,6 +115,14 @@ class PreferenceHelper(context: Context) {
     var verboseLogging
         get() = sharedPreference.getBoolean(VERBOSE_LOGGING, false)
         set(value) = sharedPreference.edit { putBoolean(VERBOSE_LOGGING, value) }
+
+    var automaticRecovery
+        get() = sharedPreference.getBoolean(AUTOMATIC_RECOVERY, false)
+        set(value) = sharedPreference.edit { putBoolean(AUTOMATIC_RECOVERY, value) }
+
+    var recoveryAttempts: Int
+        get() = sharedPreference.getInt(RECOVERY_ATTEMPTS, 0)
+        set(value) = sharedPreference.edit { putInt(RECOVERY_ATTEMPTS, value) }
 
     var shouldMigrateProtectedApps
         get() = sharedPreference.getBoolean(SHOULD_MIGRATE_PROTECTED_APPS, true)

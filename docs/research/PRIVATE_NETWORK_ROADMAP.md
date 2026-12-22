@@ -2,6 +2,27 @@
 
 Status: draft plan. Nothing here is promoted or claimed working until the linked gates pass.
 
+## Implementation status (2026-12-22)
+
+Landed in `main` via PR #29:
+
+- Phase 0 privacy hardening: log redaction, no raw logcat ingestion, honest community privacy
+  notice, README/install fixes, CI logging guard with fixtures, and the
+  `AutonomyActionDispatcher` fail-closed seam.
+
+In review (PR #30):
+
+- Privacy posture notification: after `TUNNEL_READY`, a read-only path snapshot produces a generic
+  notification when Always-on VPN or lockdown is missing. No routing changes and no metadata.
+- Lab overlay core: `OverlayAddressPlan`, `VirtualOverlaySwitch`, `OverlayEgressGuard`, unit tests,
+  and a CI guard forbidding sockets/routing APIs in `overlay/` sources. Not yet wired to a
+  `VpnService` mode.
+- Opt-in automatic recovery: Configure toggle (default off) schedules bounded WorkManager retries
+  with network constraint, single pending work, and attempt reset on success/manual start.
+
+Still open: real leak-verification evidence, traffic-release gating, automatic bridge failover,
+paired speed measurements, overlay `VpnService` mode, and APK release publication.
+
 ## Honest constraints
 
 - **No VPN makes traffic "unseeable".** The ceiling for anonymity here is Tor's threat model.

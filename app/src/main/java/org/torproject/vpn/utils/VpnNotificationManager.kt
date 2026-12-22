@@ -24,6 +24,7 @@ class VpnNotificationManager(val context: Context) {
     companion object {
         const val NOTIFICATION_ID = 1533082945
         private const val DNS_ERROR_NOTIFICATION_ID = 100
+        private const val PRIVACY_POSTURE_NOTIFICATION_ID = 101
         private const val CHANNEL_NEWSTATUS_ID = "TORVPN_NOTIFICATION_CHANNEL_NEWSTATUS_ID"
         private const val CHANNEL_ERROR_ID = "ARTI_NOTIFICATION_CHANNEL_ERROR_ID"
     }
@@ -147,6 +148,31 @@ class VpnNotificationManager(val context: Context) {
             .build()
 
         notificationManager.notify(DNS_ERROR_NOTIFICATION_ID, notification)
+    }
+
+    fun notifyPrivacyPostureGap() {
+        if (!notificationManager.areNotificationsEnabled()) return
+
+        val pendingIntent = PendingIntentCompat.getActivity(
+            context,
+            0,
+            Intent(Settings.ACTION_VPN_SETTINGS),
+            0,
+            false
+        )
+
+        val title = context.getString(R.string.privacy_posture_title)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ERROR_ID)
+            .setContentTitle(title)
+            .setContentText(context.getString(R.string.privacy_posture_message))
+            .setSmallIcon(R.drawable.notification)
+            .setContentIntent(pendingIntent)
+            .setTicker(title)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+        notificationManager.notify(PRIVACY_POSTURE_NOTIFICATION_ID, notification)
     }
 
     private fun getDataUsageText(dataUsage: DataUsage): String {

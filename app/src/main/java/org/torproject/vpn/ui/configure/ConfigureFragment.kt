@@ -40,6 +40,10 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
         binding.quickstart.setOnCheckedChangeListener(
             configureFragmentViewModel::onStartOnBootChanged
         )
+        binding.automaticRecovery.isChecked = configureFragmentViewModel.automaticRecovery.value
+        binding.automaticRecovery.setOnCheckedChangeListener(
+            configureFragmentViewModel::onAutomaticRecoveryChanged
+        )
         binding.verboseLogs.isChecked = configureFragmentViewModel.verboseLogs.value
         setCheckedChangeListener(binding)
 

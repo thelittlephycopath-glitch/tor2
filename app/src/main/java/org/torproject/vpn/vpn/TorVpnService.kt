@@ -50,11 +50,15 @@ import org.torproject.onionmasq.logging.LogObservable
 import org.torproject.vpn.BuildConfig
 import org.torproject.vpn.R
 import org.torproject.vpn.autonomy.AndroidEnvironmentMonitor
+import org.torproject.vpn.autonomy.AndroidLeakVerificationProbe
 import org.torproject.vpn.autonomy.AndroidResourceMonitor
 import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
 import org.torproject.vpn.autonomy.ManualBridgeTransportClassifier
+import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
+import org.torproject.vpn.autonomy.PrivacyPostureIssue
+import org.torproject.vpn.autonomy.RecoveryBackoffPolicy
 import org.torproject.vpn.autonomy.Transport
 import org.torproject.vpn.ui.approuting.data.AppManager
 import org.torproject.vpn.utils.Country
@@ -72,6 +76,7 @@ class TorVpnService : VpnService() {
         val ACTION_START_VPN = "$TAG.start"
         val ACTION_STOP_VPN = "$TAG.stop"
         const val FOREGROUND_SERVICE_SET = 1
+        const val EXTRA_AUTOMATIC_RECOVERY = "automatic_recovery"
     }
 
     private lateinit var notificationManager: VpnNotificationManager
@@ -81,12 +86,14 @@ class TorVpnService : VpnService() {
     private val autonomyCoordinator = AutonomyCoordinator(
         elapsedRealtimeClock = { SystemClock.elapsedRealtime() }
     )
+    private val recoveryBackoffPolicy = RecoveryBackoffPolicy()
     private var autonomyTunnelAttemptStartedAtMillis: Long? = null
 
     @Volatile
     private var autonomyOnionMasqStartAttempted = false
     private var autonomyEnvironmentMonitor: AndroidEnvironmentMonitor? = null
     private var autonomyResourceMonitor: AndroidResourceMonitor? = null
+    private val privacyPostureProbe by lazy { AndroidLeakVerificationProbe(this) }
 
     private var logObservable: LogObservable? = null
 
@@ -200,6 +207,12 @@ class TorVpnService : VpnService() {
         }
 
         val action = if (intent != null) intent.action else ""
+        val automaticRecovery =
+            intent?.getBooleanExtra(EXTRA_AUTOMATIC_RECOVERY, false) == true
+        if (!automaticRecovery) {
+            preferenceHelper.recoveryAttempts = 0
+            VpnServiceCommand.cancelPendingRecovery(this)
+        }
         Log.v(TAG, "service ($taskID): enqueue task")
         if (intent?.component == null || intent.component!!.packageName != packageName) {
             actionDebouncer.enqueueTask(taskID, ACTION_START_VPN) {
@@ -214,6 +227,8 @@ class TorVpnService : VpnService() {
                 establishVpn(taskID)
             }
         } else if (action == ACTION_STOP_VPN) {
+            preferenceHelper.recoveryAttempts = 0
+            VpnServiceCommand.cancelPendingRecovery(this)
             actionDebouncer.enqueueTask(taskID, ACTION_STOP_VPN, Priority.HIGH) {
                 Log.v(TAG, "service ($taskID): enqueued task launched ACTION_STOP_VPN")
                 stop(ConnectionState.DISCONNECTING, taskID)
@@ -228,6 +243,8 @@ class TorVpnService : VpnService() {
         // do not call super here, stop(onError: Boolean) calls stopSelf() which is the default
         // implementation of super.onRevoke
         Log.d(TAG, "service: onRevoke")
+        preferenceHelper.recoveryAttempts = 0
+        VpnServiceCommand.cancelPendingRecovery(this)
         actionDebouncer.enqueueTask(-1, ACTION_STOP_VPN, Priority.HIGH) {
             stop(ConnectionState.DISCONNECTING, -1)
         }
@@ -289,8 +306,10 @@ class TorVpnService : VpnService() {
                 is BootstrapEvent -> {
                     if (event.isReadyForTraffic && event.bootstrapPercent == 100) {
                         recordAutonomyBridgeOutcome(succeeded = true)
+                        preferenceHelper.recoveryAttempts = 0
                         VpnStatusObservable.update(ConnectionState.CONNECTED)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_READY)
+                        coroutineScope.launch { checkPrivacyPosture() }
                     } else {
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_BOOTSTRAPPING)
                     }
@@ -485,8 +504,21 @@ class TorVpnService : VpnService() {
         Log.e(TAG, "VPN startup failed ($taskID): " + e.javaClass.simpleName)
         when (e) {
             is SecurityException -> stop(ConnectionState.PRIVATE_DNS_ERROR, taskID)
-            else -> stop(ConnectionState.CONNECTION_ERROR, taskID)
+            else -> {
+                scheduleAutomaticRecoveryIfEnabled()
+                stop(ConnectionState.CONNECTION_ERROR, taskID)
+            }
         }
+    }
+
+    private fun scheduleAutomaticRecoveryIfEnabled() {
+        if (!preferenceHelper.automaticRecovery) {
+            return
+        }
+        val nextAttempt = preferenceHelper.recoveryAttempts + 1
+        val delayMillis = recoveryBackoffPolicy.delayBeforeAttempt(nextAttempt) ?: return
+        preferenceHelper.recoveryAttempts = nextAttempt
+        VpnServiceCommand.startVpnDelayed(this, delayMillis, automaticRecovery = true)
     }
 
     private fun recordAutonomyBridgeOutcome(succeeded: Boolean) {
@@ -516,6 +548,20 @@ class TorVpnService : VpnService() {
     private fun observeAutonomyEvent(type: AutonomyEventType) {
         // Observe-only in this branch: the coordinator must never replace service enforcement.
         autonomyCoordinator.observe(type, AutonomyEventSource.VPN_SERVICE)
+    }
+
+    /**
+     * Read-only advisory check: reminds the user when Android's always-on VPN or lockdown setting
+     * would leave traffic uncovered during a tunnel outage. Never changes routing or releases traffic.
+     */
+    private fun checkPrivacyPosture() {
+        val snapshot = runCatching { privacyPostureProbe.collectSnapshot() }.getOrNull() ?: return
+        val issues = PrivacyPostureAdvisor.assess(snapshot)
+        if (issues.contains(PrivacyPostureIssue.ALWAYS_ON_VPN_NOT_CONFIGURED) ||
+            issues.contains(PrivacyPostureIssue.LOCKDOWN_NOT_ENABLED)
+        ) {
+            notificationManager.notifyPrivacyPostureGap()
+        }
     }
 
     private fun getBridgeLines(): String? {
