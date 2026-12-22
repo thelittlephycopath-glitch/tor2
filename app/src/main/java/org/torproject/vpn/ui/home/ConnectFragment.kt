@@ -144,13 +144,13 @@ class ConnectFragment : Fragment(), SharedPreferences.OnSharedPreferenceChangeLi
         )
         setStatusBarColor(colorRes = R.color.surface)
         // Keep the connection button sharp; give its surrounding container a gentle lifted feel.
-        binding.clExitSelectionButton.elevation = getDpInPx(requireContext(), 2f)
+        binding.clExitSelectionButton.elevation = getDpInPx(requireContext(), 2f).toFloat()
 
         // Soften the decorative halo behind the controls on Android 12+.
         // RenderEffect blurs only this lightweight overlay, not the whole screen or live content.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val blurRadius = getDpInPx(requireContext(), 16f).toFloat()
-            binding.connectControlsHalo.setRenderEffect(
+            binding.connectControlsHalo?.setRenderEffect(
                 RenderEffect.createBlurEffect(
                     blurRadius,
                     blurRadius * 0.65f,
@@ -161,7 +161,7 @@ class ConnectFragment : Fragment(), SharedPreferences.OnSharedPreferenceChangeLi
 
         // Small tactile feedback keeps the original connect control and its click handling intact.
         binding.tvConnectActionBtn.apply {
-            elevation = getDpInPx(requireContext(), 5f)
+            elevation = getDpInPx(requireContext(), 5f).toFloat()
             setOnTouchListener { touchedView, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> touchedView.animate()
