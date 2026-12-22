@@ -26,6 +26,7 @@ class PreferenceHelper(context: Context) {
         const val VERBOSE_LOGGING = "verbose_logging"
         const val RECENT_SEARCHES = "recent_searches"
         const val AUTOMATIC_RECOVERY = "automatic_recovery"
+        const val AUTOMATIC_BRIDGE_FAILOVER = "automatic_bridge_failover"
         const val RECOVERY_ATTEMPTS = "recovery_attempts"
 
         private const val PREF_VERSION = 1 // BUMP THIS MANUALLY ON ADDING NEW MIGRATION STEP
@@ -154,6 +155,10 @@ class PreferenceHelper(context: Context) {
     var automaticRecovery
         get() = sharedPreference.getBoolean(AUTOMATIC_RECOVERY, false)
         set(value) = sharedPreference.edit { putBoolean(AUTOMATIC_RECOVERY, value) }
+
+    var automaticBridgeFailover
+        get() = sharedPreference.getBoolean(AUTOMATIC_BRIDGE_FAILOVER, false)
+        set(value) = sharedPreference.edit { putBoolean(AUTOMATIC_BRIDGE_FAILOVER, value) }
 
     var recoveryAttempts: Int
         get() = sharedPreference.getInt(RECOVERY_ATTEMPTS, 0)
