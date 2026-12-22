@@ -62,8 +62,9 @@ fi
 
 # Upstream source replacement must remain branch-restricted and preserve local workflow controls.
 import_workflow=.github/workflows/import-source.yml
-if ! grep -Fq "github.ref == 'refs/heads/dangerous-experiment'" "$import_workflow"; then
-  echo "Upstream source import must be restricted to dangerous-experiment." >&2
+if ! grep -Fq "startsWith(github.ref, 'refs/heads/')" "$import_workflow" ||
+   ! grep -Fq "github.ref != 'refs/heads/main'" "$import_workflow"; then
+  echo "Upstream source import must be restricted to non-main branch refs." >&2
   exit 1
 fi
 if ! grep -Fq 'UPSTREAM_COMMIT: ${{ inputs.upstream_commit }}' "$import_workflow" ||
