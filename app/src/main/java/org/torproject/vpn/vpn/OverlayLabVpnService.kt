@@ -104,7 +104,7 @@ class OverlayLabVpnService : VpnService() {
         val input = FileInputStream(tun.fileDescriptor)
         val output = FileOutputStream(tun.fileDescriptor)
         val buffer = ByteArray(MAX_PACKET_BYTES)
-        val switch = VirtualOverlaySwitch()
+        val switch = VirtualOverlaySwitch(clockMillis = { SystemClock.elapsedRealtime() })
         val ready = switch.attachPort(TUN_PORT_ID, TUN_ADDRESS) &&
             switch.attachPort(ECHO_PORT_ID, VIRTUAL_HOST_ADDRESS)
         if (!ready) {
@@ -127,8 +127,7 @@ class OverlayLabVpnService : VpnService() {
                     hopLimit = HOP_LIMIT,
                     payload = packet
                 )
-                val now = SystemClock.elapsedRealtime()
-                for (delivery in switch.submit(now, TUN_PORT_ID, frame)) {
+                for (delivery in switch.submit(TUN_PORT_ID, frame)) {
                     if (delivery.portId != ECHO_PORT_ID) continue
                     val reply = OverlayIpv4.buildEchoReply(delivery.frame.payload) ?: continue
                     try {
