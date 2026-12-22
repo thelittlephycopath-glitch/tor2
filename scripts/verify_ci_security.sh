@@ -149,9 +149,30 @@ for source in \
   done
 done
 
+# The lab overlay switch must remain pure bookkeeping: no sockets, descriptors, or VPN routes.
+overlay_sources=(app/src/main/java/org/torproject/vpn/overlay/*.kt)
+if (( ${#overlay_sources[@]} == 0 )); then
+  echo "Missing lab overlay source package." >&2
+  exit 1
+fi
+for source in "${overlay_sources[@]}"; do
+  for forbidden in \
+    "java.net." \
+    "java.nio.channels." \
+    "android.net.VpnService" \
+    "DatagramSocket" \
+    "ServerSocket" \
+    "Socket("; do
+    if grep -Fq "$forbidden" "$source"; then
+      echo "Overlay lab sources must not open sockets or routes: '$forbidden' in $source." >&2
+      exit 1
+    fi
+  done
+done
+
 for script in scripts/reproducible_build.sh scripts/reproducible_fetch_deps.sh; do
   bash -n "$script"
 done
 
 echo "CI security preflight passed: checked $checked immutable action references,"
-echo "plus build/release gates, source-import isolation, backup exclusions, privacy disclosures, and shell syntax."
+echo "plus build/release gates, source-import isolation, backup exclusions, privacy disclosures, overlay containment, and shell syntax."

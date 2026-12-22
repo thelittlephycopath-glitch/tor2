@@ -35,6 +35,16 @@ XML
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho build\n' > "$fixture/scripts/reproducible_build.sh"
 printf '#!/usr/bin/env bash\nset -euo pipefail\necho dependencies\n' > "$fixture/scripts/reproducible_fetch_deps.sh"
 mkdir -p "$fixture/app/src/main/java/org/torproject/vpn/vpn"
+mkdir -p "$fixture/app/src/main/java/org/torproject/vpn/overlay"
+
+write_valid_overlay() {
+  cat > "$fixture/app/src/main/java/org/torproject/vpn/overlay/VirtualOverlaySwitch.kt" <<'KT'
+package org.torproject.vpn.overlay
+class VirtualOverlaySwitch {
+  fun allowsLab(address: Long): Boolean = address in 0x0AFFFF01L..0x0AFFFFFEL
+}
+KT
+}
 
 write_valid_vpn_logging() {
   cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
@@ -49,6 +59,7 @@ class VpnServiceLauncher
 KT
 }
 write_valid_vpn_logging
+write_valid_overlay
 
 write_valid_privacy_notice() {
   cat > "$fixture/doc/PRIVACY_POLICY.md" <<'MD'
@@ -241,9 +252,8 @@ cat > "$fixture/app/src/main/res/xml/data_extraction_rules.xml" <<'XML'
 XML
 write_valid_workflows
 write_valid_privacy_notice
-write_valid_workflows
-write_valid_privacy_notice
 write_valid_vpn_logging
+write_valid_overlay
 cat > "$fixture/app/src/main/java/org/torproject/vpn/vpn/TorVpnService.kt" <<'KT'
 package org.torproject.vpn.vpn
 import org.torproject.onionmasq.logging.LogHelper
@@ -274,7 +284,23 @@ KT
 expect_failure "raw stack trace logging in VPN launcher"
 
 write_valid_vpn_logging
+write_valid_overlay
 bash "$fixture/scripts/verify_ci_security.sh"
-echo "PASS: accepts redacted VPN logging"
+echo "PASS: accepts redacted VPN logging and contained overlay sources"
+
+write_valid_vpn_logging
+write_valid_overlay
+cat > "$fixture/app/src/main/java/org/torproject/vpn/overlay/VirtualOverlaySwitch.kt" <<'KT'
+package org.torproject.vpn.overlay
+import java.net.DatagramSocket
+class VirtualOverlaySwitch {
+  fun send() { DatagramSocket().close() }
+}
+KT
+expect_failure "socket egress in lab overlay sources"
+
+write_valid_vpn_logging
+write_valid_overlay
+bash "$fixture/scripts/verify_ci_security.sh"
 
 echo "All CI security preflight fixtures passed."
