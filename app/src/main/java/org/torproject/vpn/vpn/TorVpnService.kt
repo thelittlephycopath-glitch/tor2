@@ -50,11 +50,14 @@ import org.torproject.onionmasq.logging.LogObservable
 import org.torproject.vpn.BuildConfig
 import org.torproject.vpn.R
 import org.torproject.vpn.autonomy.AndroidEnvironmentMonitor
+import org.torproject.vpn.autonomy.AndroidLeakVerificationProbe
 import org.torproject.vpn.autonomy.AndroidResourceMonitor
 import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
 import org.torproject.vpn.autonomy.ManualBridgeTransportClassifier
+import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
+import org.torproject.vpn.autonomy.PrivacyPostureIssue
 import org.torproject.vpn.autonomy.Transport
 import org.torproject.vpn.ui.approuting.data.AppManager
 import org.torproject.vpn.utils.Country
@@ -87,6 +90,7 @@ class TorVpnService : VpnService() {
     private var autonomyOnionMasqStartAttempted = false
     private var autonomyEnvironmentMonitor: AndroidEnvironmentMonitor? = null
     private var autonomyResourceMonitor: AndroidResourceMonitor? = null
+    private val privacyPostureProbe by lazy { AndroidLeakVerificationProbe(this) }
 
     private var logObservable: LogObservable? = null
 
@@ -291,6 +295,7 @@ class TorVpnService : VpnService() {
                         recordAutonomyBridgeOutcome(succeeded = true)
                         VpnStatusObservable.update(ConnectionState.CONNECTED)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_READY)
+                        coroutineScope.launch { checkPrivacyPosture() }
                     } else {
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_BOOTSTRAPPING)
                     }
@@ -516,6 +521,20 @@ class TorVpnService : VpnService() {
     private fun observeAutonomyEvent(type: AutonomyEventType) {
         // Observe-only in this branch: the coordinator must never replace service enforcement.
         autonomyCoordinator.observe(type, AutonomyEventSource.VPN_SERVICE)
+    }
+
+    /**
+     * Read-only advisory check: reminds the user when Android's always-on VPN or lockdown setting
+     * would leave traffic uncovered during a tunnel outage. Never changes routing or releases traffic.
+     */
+    private fun checkPrivacyPosture() {
+        val snapshot = runCatching { privacyPostureProbe.collectSnapshot() }.getOrNull() ?: return
+        val issues = PrivacyPostureAdvisor.assess(snapshot)
+        if (issues.contains(PrivacyPostureIssue.ALWAYS_ON_VPN_NOT_CONFIGURED) ||
+            issues.contains(PrivacyPostureIssue.LOCKDOWN_NOT_ENABLED)
+        ) {
+            notificationManager.notifyPrivacyPostureGap()
+        }
     }
 
     private fun getBridgeLines(): String? {
