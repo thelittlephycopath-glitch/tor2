@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
+import org.torproject.vpn.security.AndroidSecretKeyStore
+import org.torproject.vpn.security.SecretBox
 import org.torproject.vpn.ui.iconsetting.model.LauncherDefault
 
 private const val TOR_VPN_SP: String = "tor-vpn"
@@ -24,6 +26,7 @@ class PreferenceHelper(context: Context) {
         const val VERBOSE_LOGGING = "verbose_logging"
         const val RECENT_SEARCHES = "recent_searches"
         const val AUTOMATIC_RECOVERY = "automatic_recovery"
+        const val AUTOMATIC_BRIDGE_FAILOVER = "automatic_bridge_failover"
         const val RECOVERY_ATTEMPTS = "recovery_attempts"
 
         private const val PREF_VERSION = 1 // BUMP THIS MANUALLY ON ADDING NEW MIGRATION STEP
@@ -91,22 +94,55 @@ class PreferenceHelper(context: Context) {
         }
         set(bridgeType) = sharedPreference.edit { putString(BRIDGE_TYPE, bridgeType.name) }
 
+    /**
+     * Bridge lines are sealed with a Keystore key before they are written, because they are the
+     * most sensitive persisted configuration. Legacy plaintext and StringSet values are migrated
+     * on first read. A missing key yields an empty list: sealed data is never guessed.
+     */
     var bridgeLines: List<String>
         get() {
-            try {
-                val json = sharedPreference.getString(BRIDGE_LINES, null) ?: return emptyList()
-                return Json.decodeFromString<List<String>>(json)
+            val stored = try {
+                sharedPreference.getString(BRIDGE_LINES, null)
             } catch (_: ClassCastException) {
-                // Legacy StringSet stored under this key — migrate to JSON list
-                val legacySet =
-                    sharedPreference.getStringSet(BRIDGE_LINES, null) ?: return emptyList()
-                val list = legacySet.toList()
-                sharedPreference.edit { remove(BRIDGE_LINES) }
-                sharedPreference.edit { putString(BRIDGE_LINES, Json.encodeToString(list)) }
-                return list
+                null
             }
+            if (stored == null) {
+                // Legacy StringSet stored under this key.
+                val legacySet = try {
+                    sharedPreference.getStringSet(BRIDGE_LINES, null)
+                } catch (_: ClassCastException) {
+                    null
+                } ?: return emptyList()
+                val legacyList = legacySet.toList()
+                writeBridgeLines(legacyList)
+                return legacyList
+            }
+            if (!SecretBox.isSealed(stored)) {
+                // Legacy plaintext JSON: re-seal in place and keep the value usable.
+                val legacyList = runCatching {
+                    Json.decodeFromString<List<String>>(stored)
+                }.getOrDefault(emptyList())
+                writeBridgeLines(legacyList)
+                return legacyList
+            }
+            val key = AndroidSecretKeyStore.sharedKey() ?: return emptyList()
+            val json = SecretBox.open(stored, key) ?: return emptyList()
+            return runCatching { Json.decodeFromString<List<String>>(json) }
+                .getOrDefault(emptyList())
         }
-        set(value) = sharedPreference.edit { putString(BRIDGE_LINES, Json.encodeToString(value)) }
+        set(value) = writeBridgeLines(value)
+
+    private fun writeBridgeLines(lines: List<String>) {
+        val key = AndroidSecretKeyStore.sharedKey()
+        if (key == null) {
+            // Never downgrade to plaintext storage when the keystore is unavailable.
+            Log.w(TAG, "Bridge line storage unavailable (keystore)")
+            return
+        }
+        sharedPreference.edit {
+            putString(BRIDGE_LINES, SecretBox.seal(Json.encodeToString(lines), key))
+        }
+    }
 
     var relayCountries
         get() = sharedPreference.getStringSet(EXIT_NODE_COUNTRIES, emptySet()) as Set<String>
@@ -119,6 +155,10 @@ class PreferenceHelper(context: Context) {
     var automaticRecovery
         get() = sharedPreference.getBoolean(AUTOMATIC_RECOVERY, false)
         set(value) = sharedPreference.edit { putBoolean(AUTOMATIC_RECOVERY, value) }
+
+    var automaticBridgeFailover
+        get() = sharedPreference.getBoolean(AUTOMATIC_BRIDGE_FAILOVER, false)
+        set(value) = sharedPreference.edit { putBoolean(AUTOMATIC_BRIDGE_FAILOVER, value) }
 
     var recoveryAttempts: Int
         get() = sharedPreference.getInt(RECOVERY_ATTEMPTS, 0)
