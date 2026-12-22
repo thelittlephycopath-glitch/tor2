@@ -312,6 +312,7 @@ class TorVpnService : VpnService() {
                         recordAutonomyBridgeOutcome(succeeded = true)
                         preferenceHelper.recoveryAttempts = 0
                         VpnServiceCommand.cancelPendingRecovery(this@TorVpnService)
+                        notificationManager.cancelRecoveryScheduled()
                         VpnStatusObservable.update(ConnectionState.CONNECTED)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_READY)
                         coroutineScope.launch { checkPrivacyPosture() }
@@ -531,6 +532,7 @@ class TorVpnService : VpnService() {
         // Retry with the next configured line first; order only, nothing is dropped.
         plan.rotatedBridgeLines?.let { preferenceHelper.bridgeLines = it }
         VpnServiceCommand.startVpnDelayed(this, plan.delayMillis, automaticRecovery = true)
+        notificationManager.notifyRecoveryScheduled()
         LogObservable.getInstance().addLog("Automatic recovery scheduled")
     }
 

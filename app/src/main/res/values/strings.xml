@@ -259,6 +259,8 @@
     <string name="verbose_logs_settings_description">Include extra detail for troubleshooting</string>
     <string name="verbose_logs">Verbose logs</string>
     <string name="error_app_open">Could not open app</string>
+    <string name="recovery_scheduled_title">Retrying connection</string>
+    <string name="recovery_scheduled_message">The VPN connection failed. An automatic retry is scheduled.</string>
     <string name="privacy_posture_title">Privacy check</string>
     <string name="privacy_posture_message">Always-on VPN with lockdown is not fully enabled. Tap to review VPN settings.</string>
 

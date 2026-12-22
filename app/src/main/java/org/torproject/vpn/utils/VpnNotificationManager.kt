@@ -25,6 +25,7 @@ class VpnNotificationManager(val context: Context) {
         const val NOTIFICATION_ID = 1533082945
         private const val DNS_ERROR_NOTIFICATION_ID = 100
         private const val PRIVACY_POSTURE_NOTIFICATION_ID = 101
+        private const val RECOVERY_NOTIFICATION_ID = 102
         private const val CHANNEL_NEWSTATUS_ID = "TORVPN_NOTIFICATION_CHANNEL_NEWSTATUS_ID"
         private const val CHANNEL_ERROR_ID = "ARTI_NOTIFICATION_CHANNEL_ERROR_ID"
     }
@@ -173,6 +174,27 @@ class VpnNotificationManager(val context: Context) {
             .build()
 
         notificationManager.notify(PRIVACY_POSTURE_NOTIFICATION_ID, notification)
+    }
+
+    fun notifyRecoveryScheduled() {
+        if (!notificationManager.areNotificationsEnabled()) return
+
+        val title = context.getString(R.string.recovery_scheduled_title)
+        val notification = NotificationCompat.Builder(context, CHANNEL_ERROR_ID)
+            .setContentTitle(title)
+            .setContentText(context.getString(R.string.recovery_scheduled_message))
+            .setSmallIcon(R.drawable.notification)
+            .setContentIntent(getContentPendingIntent())
+            .setTicker(title)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+
+        notificationManager.notify(RECOVERY_NOTIFICATION_ID, notification)
+    }
+
+    fun cancelRecoveryScheduled() {
+        notificationManager.cancel(RECOVERY_NOTIFICATION_ID)
     }
 
     private fun getDataUsageText(dataUsage: DataUsage): String {
