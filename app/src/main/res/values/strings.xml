@@ -62,6 +62,8 @@
     <string name="no_bridge">Not using bridges</string>
     <string name="connect_automatically">Connect automatically</string>
     <string name="connect_automatically_description">Connect to the Tor network automatically when launched</string>
+    <string name="automatic_bridge_failover">Bridge failover</string>
+    <string name="automatic_bridge_failover_description">Try the other built-in bridge type after a failed attempt. Only applies with automatic recovery.</string>
     <string name="automatic_recovery">Automatic recovery</string>
     <string name="automatic_recovery_description">Retry a failed connection with bounded backoff. Does not release traffic outside the tunnel.</string>
 

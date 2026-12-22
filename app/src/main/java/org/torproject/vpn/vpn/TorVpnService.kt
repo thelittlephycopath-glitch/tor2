@@ -56,6 +56,7 @@ import org.torproject.vpn.autonomy.AutomaticRecoveryPlanner
 import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
+import org.torproject.vpn.autonomy.BridgeTransportFailover
 import org.torproject.vpn.autonomy.ManualBridgeTransportClassifier
 import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
 import org.torproject.vpn.autonomy.PrivacyPostureIssue
@@ -531,9 +532,30 @@ class TorVpnService : VpnService() {
         preferenceHelper.recoveryAttempts = plan.nextAttempt
         // Retry with the next configured line first; order only, nothing is dropped.
         plan.rotatedBridgeLines?.let { preferenceHelper.bridgeLines = it }
+        failOverBridgeTransportIfEnabled()
         VpnServiceCommand.startVpnDelayed(this, plan.delayMillis, automaticRecovery = true)
         notificationManager.notifyRecoveryScheduled()
         LogObservable.getInstance().addLog("Automatic recovery scheduled")
+    }
+
+    /**
+     * Opt-in: after a failed attempt, switch between the two built-in bridge transports so the
+     * retry does not repeat the same blocked transport. Manual and unknown setups are untouched.
+     */
+    private fun failOverBridgeTransportIfEnabled() {
+        if (!preferenceHelper.automaticBridgeFailover) return
+        val current = when (preferenceHelper.bridgeType) {
+            BridgeType.Snowflake -> Transport.SNOWFLAKE
+            BridgeType.Obfs4 -> Transport.OBFS4
+            else -> return
+        }
+        val next = BridgeTransportFailover.next(current) ?: return
+        preferenceHelper.bridgeType = when (next) {
+            Transport.SNOWFLAKE -> BridgeType.Snowflake
+            Transport.OBFS4 -> BridgeType.Obfs4
+            else -> return
+        }
+        LogObservable.getInstance().addLog("Bridge transport changed for retry")
     }
 
     private fun recordAutonomyBridgeOutcome(succeeded: Boolean) {

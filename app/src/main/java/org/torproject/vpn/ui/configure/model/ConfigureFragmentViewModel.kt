@@ -57,6 +57,21 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
         preferenceHelper.automaticRecovery
     )
 
+    val automaticBridgeFailover: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.AUTOMATIC_BRIDGE_FAILOVER == changedKey) {
+                trySend(preferenceHelper.automaticBridgeFailover)
+            }
+        }
+        trySend(preferenceHelper.automaticBridgeFailover)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.automaticBridgeFailover
+    )
+
     val verboseLogs: StateFlow<Boolean> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
             if (PreferenceHelper.VERBOSE_LOGGING == changedKey) {
@@ -109,6 +124,12 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
             if (!isChecked) {
                 VpnServiceCommand.cancelPendingRecovery(application)
             }
+        }
+    }
+
+    fun onAutomaticBridgeFailoverChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.automaticBridgeFailover = isChecked
         }
     }
 

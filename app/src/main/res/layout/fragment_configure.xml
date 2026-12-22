@@ -107,6 +107,21 @@
                     app:subTitleMaxLines="4"/>
 
                 <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/automatic_bridge_failover"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/automatic_bridge_failover_description"
+                    app:checked="@{viewModel.automaticBridgeFailover}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/automatic_bridge_failover"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/bridges"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

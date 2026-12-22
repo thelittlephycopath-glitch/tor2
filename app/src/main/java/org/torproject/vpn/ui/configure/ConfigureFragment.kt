@@ -45,6 +45,11 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
         binding.automaticRecovery.setOnCheckedChangeListener(
             configureFragmentViewModel::onAutomaticRecoveryChanged
         )
+        binding.automaticBridgeFailover.isChecked =
+            configureFragmentViewModel.automaticBridgeFailover.value
+        binding.automaticBridgeFailover.setOnCheckedChangeListener(
+            configureFragmentViewModel::onAutomaticBridgeFailoverChanged
+        )
         binding.verboseLogs.isChecked = configureFragmentViewModel.verboseLogs.value
         setCheckedChangeListener(binding)
 
