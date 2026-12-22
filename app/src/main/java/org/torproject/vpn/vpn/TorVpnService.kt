@@ -52,10 +52,10 @@ import org.torproject.vpn.R
 import org.torproject.vpn.autonomy.AndroidEnvironmentMonitor
 import org.torproject.vpn.autonomy.AndroidLeakVerificationProbe
 import org.torproject.vpn.autonomy.AndroidResourceMonitor
+import org.torproject.vpn.autonomy.AutomaticRecoveryPlanner
 import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
-import org.torproject.vpn.autonomy.BridgeLineRotation
 import org.torproject.vpn.autonomy.ManualBridgeTransportClassifier
 import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
 import org.torproject.vpn.autonomy.PrivacyPostureIssue
@@ -517,20 +517,20 @@ class TorVpnService : VpnService() {
     }
 
     private fun scheduleAutomaticRecoveryIfEnabled() {
-        if (!preferenceHelper.automaticRecovery) {
-            return
-        }
-        val nextAttempt = preferenceHelper.recoveryAttempts + 1
-        val delayMillis = recoveryBackoffPolicy.delayBeforeAttempt(nextAttempt) ?: return
-        preferenceHelper.recoveryAttempts = nextAttempt
-        if (preferenceHelper.bridgeType == BridgeType.Manual) {
-            val lines = preferenceHelper.bridgeLines
-            if (lines.size > 1) {
-                // Retry with the next configured line first; order only, nothing is dropped.
-                preferenceHelper.bridgeLines = BridgeLineRotation.rotate(lines)
-            }
-        }
-        VpnServiceCommand.startVpnDelayed(this, delayMillis, automaticRecovery = true)
+        val plan = AutomaticRecoveryPlanner.plan(
+            enabled = preferenceHelper.automaticRecovery,
+            attemptsSoFar = preferenceHelper.recoveryAttempts,
+            manualBridgeLines = if (preferenceHelper.bridgeType == BridgeType.Manual) {
+                preferenceHelper.bridgeLines
+            } else {
+                emptyList()
+            },
+            backoffPolicy = recoveryBackoffPolicy
+        ) ?: return
+        preferenceHelper.recoveryAttempts = plan.nextAttempt
+        // Retry with the next configured line first; order only, nothing is dropped.
+        plan.rotatedBridgeLines?.let { preferenceHelper.bridgeLines = it }
+        VpnServiceCommand.startVpnDelayed(this, plan.delayMillis, automaticRecovery = true)
         LogObservable.getInstance().addLog("Automatic recovery scheduled")
     }
 
