@@ -22,7 +22,8 @@ class AppLauncher(
         try {
             context.startActivity(getLaunchIntent(context, app.packageName))
         } catch (exception: Exception) {
-            Log.e(TAG, "Failed to launch ${app.packageName}", exception)
+            // App identities are user data; log only the failure type.
+            Log.e(TAG, "Failed to launch app (${exception.javaClass.simpleName})")
             withContext(backgroundContext) {
                 snackBarHostState.showSnackbar(
                     message = context.getString(R.string.error_app_open)

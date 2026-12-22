@@ -92,7 +92,8 @@ class AppManager(private val context: Context) {
                     }
                     mapToApp(packageInfo)?.let { app -> appDao.insert(listOf(app)) }
                 } catch (e: PackageManager.NameNotFoundException) {
-                    Log.w(TAG, "Package not found: $packageName", e)
+                    // Installed app identities are user data; log only the failure type.
+                    Log.w(TAG, "Package not found (${e.javaClass.simpleName})")
                 }
             } else {
                 appDao.delete(packageName)
@@ -169,7 +170,7 @@ class AppManager(private val context: Context) {
             return false
         }
 
-        Log.e(TAG, "The signature for $packageName does not match the expected signature!")
+        Log.e(TAG, "An app signature does not match the expected signature!")
         return false
     }
 
