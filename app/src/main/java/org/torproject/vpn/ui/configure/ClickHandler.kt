@@ -21,4 +21,6 @@ interface ClickHandler {
     fun onPrivacyPolicyClicked(v: View)
 
     fun onLicencesClicked(v: View)
+
+    fun onOverlayLabClicked(v: View)
 }

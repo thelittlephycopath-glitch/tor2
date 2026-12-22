@@ -187,6 +187,18 @@
                         app:layout_constraintEnd_toEndOf="parent"/>
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/overlay_lab"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:secondaryText="@string/overlay_lab_description"
+                    app:text="@string/overlay_lab"
+                    android:background="@drawable/bg_config_item_square"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"
+                    android:onClick="@{handler::onOverlayLabClicked}" />
+
                 <androidx.appcompat.widget.AppCompatTextView
                     style="@style/paragraph_title"
                     android:layout_width="match_parent"
