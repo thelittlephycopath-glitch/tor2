@@ -87,8 +87,10 @@ class VpnServiceLauncher(
                 Log.w(TAG, "$taskID: Timeout for ForegroundService call reached.")
             }
         } catch (e: Exception) {
-            LogObservable.getInstance().addLog("Failed to start VPN service: ${e.message}")
-            e.printStackTrace()
+            // Exception messages and stack traces may include environment or endpoint details.
+            LogObservable.getInstance().addLog(
+                "Failed to start VPN service (" + e.javaClass.simpleName + ")"
+            )
         } finally {
             // always try to unbind service
             vpnServiceConnection?.close()
@@ -136,7 +138,8 @@ class VpnServiceLauncher(
                                 service as TorVpnServiceBinder
                             blockingQueue.put(binder.service)
                         } catch (e: InterruptedException) {
-                            e.printStackTrace()
+                            Thread.currentThread().interrupt()
+                            Log.w(TAG, "Interrupted while binding VPN service.")
                         }
                     }
                 }

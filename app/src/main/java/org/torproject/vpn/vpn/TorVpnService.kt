@@ -159,7 +159,10 @@ class TorVpnService : VpnService() {
                 else -> OnionMasq.setCountryCode(country.code)
             }
         } catch (exception: CountryCodeException) {
-            Log.e(TAG, "Failed to use last saved exit node", exception)
+            Log.e(
+                TAG,
+                "Failed to apply saved exit-node preference (${exception.javaClass.simpleName})"
+            )
             throw RuntimeException(exception)
         }
     }
@@ -179,7 +182,7 @@ class TorVpnService : VpnService() {
                 startForeground(VpnNotificationManager.NOTIFICATION_ID, notification)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "failed to start foregroundservice: ${e.message}")
+            Log.e(TAG, "Failed to start foreground service (" + e.javaClass.simpleName + ")")
             VpnStatusObservable.update(ConnectionState.CONNECTION_ERROR)
             stopSelf()
             return START_NOT_STICKY
@@ -196,11 +199,7 @@ class TorVpnService : VpnService() {
         try {
             handler?.send(message)
         } catch (e: DeadObjectException) {
-            Log.e(
-                TAG,
-                "service ($taskID): launcher handler doesn't exist anymore. Timeout reached?",
-                e
-            )
+            Log.w(TAG, "Launcher callback unavailable; continuing service startup.")
         }
 
         val action = if (intent != null) intent.action else ""
@@ -281,7 +280,7 @@ class TorVpnService : VpnService() {
         try {
             OnionMasq.unbindVPNService()
         } catch (e: IllegalArgumentException) {
-            e.printStackTrace()
+            Log.w(TAG, "VPN service unbind failed (" + e.javaClass.simpleName + ")")
         }
 
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -303,79 +302,19 @@ class TorVpnService : VpnService() {
                         .addLog(getString(R.string.bootstrap_at, event.bootstrapStatus))
                 }
                 is NewConnectionEvent -> {
-                    if (preferenceHelper.verboseLogging) {
-                        LogObservable.getInstance().addLog(
-                            getString(
-                                R.string.new_connection,
-                                event.proxySrc,
-                                event.proxyDst,
-                                event.torDst,
-                                event.appId
-                            )
-                        )
-
-                        var verboseLogContent = ""
-                        for ((i, relay) in event.circuit.withIndex()) {
-                            val identity = relay.ed_identity ?: relay.rsa_identity ?: "unknown"
-                            val address =
-                                if (relay.addresses.size > 0) relay.addresses[0] else "unknown"
-
-                            verboseLogContent = "$verboseLogContent\n${getString(
-                                R.string.new_connection_hop,
-                                event.proxySrc,
-                                event.proxyDst,
-                                i,
-                                address,
-                                identity
-                            )}"
-                        }
-                        LogObservable.getInstance().addLog(verboseLogContent, true)
-                    } else {
-                        LogObservable.getInstance().addLog("New connection established")
-                    }
+                    // Never retain source/destination addresses, app IDs, relay addresses,
+                    // or relay identities in the user-visible session log—even in verbose mode.
+                    LogObservable.getInstance()
+                        .addLog("New connection established (details redacted)")
                 }
                 is FailedConnectionEvent -> {
                     // A failed app stream is not proof that the Tor tunnel or bridge failed.
-                    if (preferenceHelper.verboseLogging) {
-                        LogObservable.getInstance().addLog(
-                            getString(
-                                R.string.failed_connection,
-                                event.proxySrc,
-                                event.proxyDst,
-                                event.torDst,
-                                event.error,
-                                event.appId
-                            )
-                        )
-                    } else {
-                        LogObservable.getInstance().addLog("Connection failed")
-                    }
+                    // Failure strings may contain destinations, app identifiers, or endpoint data.
+                    LogObservable.getInstance().addLog("Connection failed (details redacted)")
                 }
                 is ClosedConnectionEvent -> {
-                    if (preferenceHelper.verboseLogging) {
-                        event.error?.let {
-                            LogObservable.getInstance().addLog(
-                                getString(
-                                    R.string.failed_connection_closed,
-                                    event.proxySrc,
-                                    event.proxyDst,
-                                    event.error
-                                ),
-                                true
-                            )
-                        } ?: run {
-                            LogObservable.getInstance().addLog(
-                                getString(
-                                    R.string.closed_connection,
-                                    event.proxySrc,
-                                    event.proxyDst
-                                ),
-                                true
-                            )
-                        }
-                    } else {
-                        LogObservable.getInstance().addLog("Connection closed")
-                    }
+                    // Do not retain endpoint metadata or native error text in session logs.
+                    LogObservable.getInstance().addLog("Connection closed (details redacted)")
                 }
                 is NewDirectoryEvent -> {
                     var relaysByCountry = event.relaysByCountry.entries.toList()
@@ -499,7 +438,6 @@ class TorVpnService : VpnService() {
                 if (tunInterface == null) {
                     handleException(
                         IllegalStateException("Android did not establish the VPN interface."),
-                        "Onionmasq error: Android did not establish the VPN interface.",
                         taskID
                     )
                     return@launch
@@ -513,7 +451,7 @@ class TorVpnService : VpnService() {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    handleException(e, "Onionmasq error: ${e.message}", taskID)
+                    handleException(e, taskID)
                 } finally {
                     // If ownership was not transferred to native code, close the Android descriptor.
                     if (!descriptorDetached.get()) {
@@ -539,14 +477,15 @@ class TorVpnService : VpnService() {
                 throw IllegalStateException("startCoroutine exceeded timeout to launch")
             }
         } catch (e: Exception) {
-            handleException(e, "Failed to establish VPN.", taskID)
+            handleException(e, taskID)
         }
     }
 
-    private fun handleException(e: Exception, msg: String, taskID: Int) {
+    private fun handleException(e: Exception, taskID: Int) {
         recordAutonomyBridgeOutcome(succeeded = false)
         observeAutonomyEvent(AutonomyEventType.TUNNEL_FAILED)
-        Log.e(TAG, "($taskID): $msg", e)
+        // Exception messages and stack traces can contain network or endpoint metadata.
+        Log.e(TAG, "VPN startup failed ($taskID): " + e.javaClass.simpleName)
         when (e) {
             is SecurityException -> stop(ConnectionState.PRIVATE_DNS_ERROR, taskID)
             else -> stop(ConnectionState.CONNECTION_ERROR, taskID)
@@ -648,7 +587,10 @@ class TorVpnService : VpnService() {
                 try {
                     builder.addDisallowedApplication(appPackage.packageName)
                 } catch (e: PackageManager.NameNotFoundException) {
-                    e.printStackTrace()
+                    Log.w(
+                        TAG,
+                        "Unable to apply an app-routing entry (${e.javaClass.simpleName})"
+                    )
                 }
             }
         }
