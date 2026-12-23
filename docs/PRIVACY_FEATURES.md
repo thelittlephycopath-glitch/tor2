@@ -49,6 +49,16 @@ Two extras are off by default and only applied when explicitly checked:
 - delete saved bridge lines (can make reconnecting in a censored network impossible),
 - disable automatic recovery.
 
+## Disconnect hygiene
+
+When the VPN stops, the app resets the redacted health state and clears the clipboard if it
+still holds diagnostics copied through the app (a clip replaced by the user or another app
+is never touched). **Clear log on disconnect** (off by default) additionally wipes the
+session log; it stays off so a failed session remains diagnosable.
+
+The launcher icon is original artwork: a vector onion mark for the adaptive icon plus
+pure-stdlib rendered PNG fallbacks (`scripts/render_launcher_icons.py`).
+
 ## Leak check (diagnostic)
 
 **Advanced → Leak check** runs the existing read-only probe and gate and reports what the

@@ -20,6 +20,9 @@ import android.os.PersistableBundle
 object SensitiveClipboard {
     const val DEFAULT_CLEAR_AFTER_MILLIS = 60_000L
 
+    /** Most recent text copied through this helper; memory only, never persisted. */
+    private var lastCopied: String? = null
+
     fun copy(
         context: Context,
         label: String,
@@ -34,6 +37,7 @@ object SensitiveClipboard {
             }
         }
         clipboard.setPrimaryClip(clip)
+        lastCopied = text
         Handler(Looper.getMainLooper()).postDelayed({
             val current = clipboard.primaryClip
             val currentText = current?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
@@ -45,5 +49,24 @@ object SensitiveClipboard {
                 }
             }
         }, clearAfterMillis)
+    }
+
+    /**
+     * Clears the clipboard immediately if it still holds text copied through this helper.
+     *
+     * A clip that the user or another app replaced is never touched.
+     */
+    fun clearNowIfOwned(context: Context) {
+        val owned = lastCopied ?: return
+        lastCopied = null
+        val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
+        val current = clipboard.primaryClip
+        val currentText = current?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+        if (currentText != owned) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            clipboard.clearPrimaryClip()
+        } else {
+            clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+        }
     }
 }

@@ -3,12 +3,23 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M54,10 C38,17 25,31 22,48 L17,63 L28,58 L24,75 L40,68 L54,82 L68,68 L84,75 L80,58 L91,63 L86,48 C83,31 70,17 54,10 Z"/>
+    <!-- Monochrome onion: the system tints this single silhouette. -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FF000000"
-        android:strokeWidth="1.5"
-        android:pathData="M35,40 L49,37 L54,41 L59,37 L73,40 L69,57 L54,66 L39,57 Z"/>
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:pathData="M54,31 C67.25,31 78,43.54 78,59 C78,74.46 67.25,87 54,87 C40.75,87 30,74.46 30,59 C30,43.54 40.75,31 54,31 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.8"
+        android:pathData="M54,42.2 C61.95,42.2 68.4,49.72 68.4,59 C68.4,68.28 61.95,75.8 54,75.8 C46.05,75.8 39.6,68.28 39.6,59 C39.6,49.72 46.05,42.2 54,42.2 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.6"
+        android:pathData="M54,49.5 C58.51,49.5 62.2,53.72 62.2,59 C62.2,64.28 58.51,68.5 54,68.5 C49.49,68.5 45.8,64.28 45.8,59 C45.8,53.72 49.49,49.5 54,49.5 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,31 C50,22 45,15 38,11 C48,10 56,17 58,29 Z" />
 </vector>
