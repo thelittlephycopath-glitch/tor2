@@ -59,6 +59,7 @@ import org.torproject.vpn.autonomy.AutonomyCoordinator
 import org.torproject.vpn.autonomy.AutonomyEventSource
 import org.torproject.vpn.autonomy.AutonomyEventType
 import org.torproject.vpn.autonomy.BridgeTransportFailover
+import org.torproject.vpn.autonomy.BridgeTransportSelector
 import org.torproject.vpn.autonomy.ManualBridgeTransportClassifier
 import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
 import org.torproject.vpn.autonomy.PrivacyPostureIssue
@@ -592,7 +593,11 @@ class TorVpnService : VpnService() {
             BridgeType.Obfs4 -> Transport.OBFS4
             else -> return
         }
-        val next = BridgeTransportFailover.next(current) ?: return
+        // Prefer the transport with the best measured session outcomes; the blind flip is only
+        // a fallback when nothing has been learned yet.
+        val measured = autonomyCoordinator.rankedBridgeCandidates()
+        val next = BridgeTransportSelector.next(current, measured)
+            ?: BridgeTransportFailover.next(current) ?: return
         preferenceHelper.bridgeType = when (next) {
             Transport.SNOWFLAKE -> BridgeType.Snowflake
             Transport.OBFS4 -> BridgeType.Obfs4

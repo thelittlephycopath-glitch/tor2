@@ -31,6 +31,11 @@ Setting: **Prefer stealth transports**.
 - **What the app cannot do:** make a blocked transport work. Availability depends on the
   bundled Tor stack, bridge availability, and the network. "Stealth" means
   censorship-resistant preference, not invisibility.
+- **Reconnect acceleration:** when an automatic retry happens, the next transport is chosen
+  from the session's measured outcomes (success rate, latency, blocked state) instead of
+  blindly flipping; the blind flip is only a fallback before anything is learned. This
+  shortens time-to-reconnect. It does not accelerate Tor throughput - nothing here bypasses
+  Tor.
 
 ## Health timeline
 
