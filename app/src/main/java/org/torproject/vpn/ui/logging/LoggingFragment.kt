@@ -97,7 +97,7 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
                     return@setOnMenuItemClickListener true
                 }
                 R.id.copy_diagnostics_encrypted -> {
-                    promptForEncryptedDiagnostics()
+                    promptForEncryptedDiagnostics(binding.root)
                     return@setOnMenuItemClickListener true
                 }
                 else -> return@setOnMenuItemClickListener false
@@ -131,7 +131,7 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
         )
     }
 
-    private fun promptForEncryptedDiagnostics() {
+    private fun promptForEncryptedDiagnostics(rootView: View) {
         val input = EditText(requireContext()).apply {
             hint = getString(R.string.diagnostics_passphrase_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -150,7 +150,7 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
                 )
                 SensitiveClipboard.copy(requireContext(), getString(R.string.app_name), sealed)
                 Snackbar.make(
-                    binding.root,
+                    rootView,
                     getString(R.string.copied_clipboard),
                     Toast.LENGTH_SHORT
                 ).show()
