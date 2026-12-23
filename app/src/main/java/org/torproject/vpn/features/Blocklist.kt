@@ -108,7 +108,7 @@ class Blocklist {
             if (line.startsWith(ip)) {
                 val rest = line.substring(ip.length)
                 if (rest.startsWith(' ') || rest.startsWith('\t')) {
-                    val host = rest.trim().substringBefore(' ').substringBefore('\t')
+                    val host = rest.trim().takeWhile { !it.isWhitespace() }
                     if (host.isEmpty()) return Result.failure(IllegalArgumentException())
                     return addRule(host, subdomains = false, allow = false)
                 }
@@ -124,7 +124,7 @@ class Blocklist {
             return Result.failure(IllegalArgumentException())
         }
 
-        var rest = line.trim().substringBefore(' ').substringBefore('\t')
+        var rest = line.trim().takeWhile { !it.isWhitespace() }
         var allow = false
         if (rest.startsWith("@@")) {
             allow = true
