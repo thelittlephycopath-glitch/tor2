@@ -64,7 +64,7 @@ independent verifier supplies real enforcement evidence.
 state, isolation scope, stealth profile, and the coarse error class.
 
 **Logs → Copy encrypted diagnostics** seals the same summary with AES-256-GCM under a
-passphrase-derived key (PBKDF2-HMAC-SHA256, 210k iterations) and copies
+passphrase-derived key (PBKDF2-HMAC-SHA1, 210k iterations; SHA256 needs API 26) and copies
 `GTORDX1:<salt>:<iv>:<ciphertext>`. A wrong passphrase, a tampered envelope, or malformed
 input fails closed and returns nothing.
 

@@ -10,7 +10,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Passphrase-encrypted envelope for a redacted diagnostics summary.
  *
- * The payload is AES-256-GCM encrypted with a PBKDF2-HMAC-SHA256-derived key, so the bundle can
+ * The payload is AES-256-GCM encrypted with a PBKDF2-HMAC-SHA1-derived key, so the bundle can
  * be shared off-device without the device Keystore and cannot be read without the passphrase.
  * Only a short, redacted summary should ever be sealed with this helper.
  *
@@ -24,7 +24,11 @@ object DiagnosticsEnvelope {
     private const val SALT_BYTES = 16
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
-    private const val SCHEME = "PBKDF2WithHmacSHA256"
+
+    // PBKDF2WithHmacSHA256 is only available from Android API 26 and minSdk is 24.
+    // HMAC-SHA1 is available everywhere, and using exactly one KDF keeps envelopes
+    // decryptable across devices.
+    private const val SCHEME = "PBKDF2WithHmacSHA1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val HEX = "0123456789abcdef"
 
