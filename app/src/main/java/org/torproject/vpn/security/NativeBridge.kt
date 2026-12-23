@@ -24,4 +24,11 @@ object NativeBridge {
     } else {
         null
     }
+
+    /** Builds an ICMP echo reply, or null when unavailable or the packet is not an echo request. */
+    fun buildEchoReply(packet: ByteArray): ByteArray? = if (loaded) {
+        nativeBuildEchoReply(packet)
+    } else {
+        null
+    }
 }
