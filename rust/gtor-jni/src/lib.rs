@@ -6,7 +6,7 @@
 //! instead of unwinding across the FFI boundary.
 
 use jni::objects::{JByteArray, JObject, JObjectArray, JString};
-use jni::sys::{jbyteArray, jobjectArray};
+use jni::sys::{jbyteArray, jobjectArray, jstring};
 use jni::JNIEnv;
 
 /// Rotates the first manual bridge line to the end, preserving every line.
@@ -79,4 +79,30 @@ fn build_echo_reply(env: &mut JNIEnv, packet: &JByteArray) -> jni::errors::Resul
     };
     let out = env.byte_array_from_slice(&reply)?;
     Ok(out.into_raw())
+}
+
+/// Coarsens a raw error string to a redacted class (`timeout`, `dns`, `bridge`, ...).
+///
+/// Returns null for null input, JNI errors, or any panic; the caller then uses the Kotlin
+/// implementation.
+#[no_mangle]
+pub extern "system" fn Java_org_torproject_vpn_security_GtorNative_nativeRedactErrorClass(
+    mut env: JNIEnv,
+    _class: JObject,
+    raw: JString,
+) -> jstring {
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| redact(&mut env, &raw)));
+    match outcome {
+        Ok(Ok(s)) => s,
+        _ => std::ptr::null_mut(),
+    }
+}
+
+fn redact(env: &mut JNIEnv, raw: &JString) -> jni::errors::Result<jstring> {
+    if raw.is_null() {
+        return Ok(std::ptr::null_mut());
+    }
+    let text: String = env.get_string(raw)?.into();
+    let class = gtor_core::features::redact_error_class(&text);
+    Ok(env.new_string(class)?.into_raw())
 }

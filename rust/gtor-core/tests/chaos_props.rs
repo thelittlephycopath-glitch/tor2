@@ -230,7 +230,7 @@ fn chaos_feature_decisions_never_panic_and_stay_bounded() {
 fn chaos_isolation_labels_stay_consistent() {
     use gtor_core::features::HealthSnapshot;
     use gtor_core::features::HealthState;
-    use gtor_core::isolation::{IsolationKey, IsolationScope, RequestClass};
+    use gtor_core::isolation::{app_tag, IsolationKey, IsolationScope, RequestClass};
     let mut state = 0x150_A710_u64;
     let scopes = [
         IsolationScope::Shared,
@@ -252,11 +252,13 @@ fn chaos_isolation_labels_stay_consistent() {
         assert!(!label.contains("://"));
         match scope {
             IsolationScope::Shared => assert_eq!(label, "shared"),
-            IsolationScope::PerApp => assert_eq!(label, format!("app:{app}")),
+            IsolationScope::PerApp => assert_eq!(label, format!("app:{}", app_tag(&app))),
             IsolationScope::PerAppRequestClass => {
-                assert_eq!(label, format!("app:{app}:{}", class.tag()))
+                assert_eq!(label, format!("app:{}:{}", app_tag(&app), class.tag()))
             }
         }
+        // The raw app identifier must never appear in a bucket label.
+        assert!(!label.contains(&app));
         let snapshot = HealthSnapshot::new(
             HealthState::Recovering,
             (lcg(&mut state) % 10) as u32,

@@ -31,4 +31,11 @@ object NativeBridge {
     } else {
         null
     }
+
+    /** Coarsens a raw error string to a redacted class, or null when the native core is absent. */
+    fun redactErrorClass(raw: String): String? = if (loaded) {
+        nativeRedactErrorClass(raw)
+    } else {
+        null
+    }
 }
