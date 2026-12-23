@@ -16,6 +16,8 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import org.torproject.vpn.MainActivityViewModel
 import org.torproject.vpn.R
+import org.torproject.vpn.autonomy.AndroidLeakVerificationProbe
+import org.torproject.vpn.autonomy.LeakVerificationGate
 import org.torproject.vpn.databinding.FragmentConfigureBinding
 import org.torproject.vpn.extensions.navigateTo
 import org.torproject.vpn.features.PanicAction
@@ -166,6 +168,34 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
 
     override fun onExitLocationClicked(v: View) {
         requireContext().navigateTo(Destination.ExitSelection)
+    }
+
+    override fun onLeakCheckClicked(v: View) {
+        val context = v.context
+        val report = AndroidLeakVerificationProbe(context).collectDiagnosticReport()
+        val gate = LeakVerificationGate().evaluate(
+            evidence = report.evidence,
+            nowElapsedRealtimeMillis = report.snapshot.observedAtElapsedRealtimeMillis
+        )
+        val snapshot = report.snapshot
+        val lines = listOf(
+            getString(R.string.leak_check_vpn_active, snapshot.vpnTransportActive),
+            getString(R.string.leak_check_ipv4_route, snapshot.ipv4DefaultRoutePresent),
+            getString(R.string.leak_check_ipv6_route, snapshot.ipv6DefaultRoutePresent),
+            getString(R.string.leak_check_dns, snapshot.expectedTorDnsServersPresent),
+            getString(R.string.leak_check_always_on, snapshot.alwaysOnLockdownSettingsConfigured),
+            "",
+            getString(
+                R.string.leak_check_gate,
+                if (gate.passed) "PASS" else "FAIL",
+                gate.failures.joinToString(", ") { it.name }
+            )
+        )
+        AlertDialog.Builder(context)
+            .setTitle(R.string.leak_check_title)
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     override fun onPanicClicked(v: View) {

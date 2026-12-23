@@ -31,7 +31,8 @@ class FeaturesTest {
 
     @Test
     fun healthLabelHasNoRawDetails() {
-        val snapshot = HealthSnapshot(HealthState.RECOVERING, attempt = 2, lastErrorClass = "timeout")
+        val snapshot =
+            HealthSnapshot(HealthState.RECOVERING, attempt = 2, lastErrorClass = "timeout")
         assertEquals("recovering (attempt 2): timeout", snapshot.label)
     }
 
