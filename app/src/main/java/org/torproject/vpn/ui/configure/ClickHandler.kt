@@ -23,4 +23,8 @@ interface ClickHandler {
     fun onLicencesClicked(v: View)
 
     fun onOverlayLabClicked(v: View)
+
+    fun onPanicClicked(v: View)
+
+    fun onLeakCheckClicked(v: View)
 }

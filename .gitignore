@@ -8,6 +8,7 @@ local.properties
 secrets.properties
 
 # Generated build/native output
+target/
 **/build/
 .externalNativeBuild/
 .cxx/

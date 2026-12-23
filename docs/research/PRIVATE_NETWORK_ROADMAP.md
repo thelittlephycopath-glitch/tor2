@@ -46,6 +46,13 @@ Landed in `main` via PRs #37, #39, #40:
   host in-process, and never emits packets. The overlay package itself remains socket-free.
 - `docs/PRIVACY_SECURITY_ARCHITECTURE.md`: trust boundaries, guards, and residual risks.
 
+In review (feature branch):
+
+- Premium privacy controls: per-app/per-request isolation *requests*, stealth transport
+  profiles, a redacted health timeline, emergency stop, a diagnostic leak check, plain and
+  passphrase-encrypted diagnostics export, and a battery-saver retry pause. See
+  `docs/PRIVACY_FEATURES.md` for what each control can and cannot do.
+
 Still open: real leak-verification evidence, traffic-release gating, paired speed measurements,
 a stable release signing key, and APK release publication.
 

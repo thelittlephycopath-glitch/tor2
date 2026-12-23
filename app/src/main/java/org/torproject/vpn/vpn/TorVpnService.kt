@@ -1,6 +1,7 @@
 package org.torproject.vpn.vpn
 
 import android.app.Notification
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
@@ -11,6 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
+import android.os.PowerManager
 import android.os.SystemClock
 import android.system.OsConstants
 import android.util.Log
@@ -62,6 +64,9 @@ import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
 import org.torproject.vpn.autonomy.PrivacyPostureIssue
 import org.torproject.vpn.autonomy.RecoveryBackoffPolicy
 import org.torproject.vpn.autonomy.Transport
+import org.torproject.vpn.features.FeaturePreferenceValues
+import org.torproject.vpn.features.FeaturePreferences
+import org.torproject.vpn.features.HealthState
 import org.torproject.vpn.ui.approuting.data.AppManager
 import org.torproject.vpn.utils.Country
 import org.torproject.vpn.utils.PreferenceHelper
@@ -84,6 +89,14 @@ class TorVpnService : VpnService() {
     private lateinit var notificationManager: VpnNotificationManager
     private lateinit var appManager: AppManager
     private lateinit var preferenceHelper: PreferenceHelper
+    private val featurePreferences: FeaturePreferences
+        get() = FeaturePreferences(
+            FeaturePreferenceValues(
+                isolatePerApp = preferenceHelper.isolatePerApp,
+                isolatePerRequest = preferenceHelper.isolatePerRequest,
+                preferStealthTransports = preferenceHelper.preferStealthTransports
+            )
+        )
     private lateinit var connectivityHandler: ConnectivityHandler
     private val autonomyCoordinator = AutonomyCoordinator(
         elapsedRealtimeClock = { SystemClock.elapsedRealtime() }
@@ -315,9 +328,11 @@ class TorVpnService : VpnService() {
                         VpnServiceCommand.cancelPendingRecovery(this@TorVpnService)
                         notificationManager.cancelRecoveryScheduled()
                         VpnStatusObservable.update(ConnectionState.CONNECTED)
+                        VpnStatusObservable.updateHealth(HealthState.READY, attempt = 0)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_READY)
                         coroutineScope.launch { checkPrivacyPosture() }
                     } else {
+                        VpnStatusObservable.updateHealth(HealthState.BOOTSTRAPPING)
                         observeAutonomyEvent(AutonomyEventType.TUNNEL_BOOTSTRAPPING)
                     }
                     LogObservable.getInstance()
@@ -418,6 +433,13 @@ class TorVpnService : VpnService() {
             autonomyTunnelAttemptStartedAtMillis = SystemClock.elapsedRealtime()
             autonomyOnionMasqStartAttempted = false
             observeAutonomyEvent(AutonomyEventType.TUNNEL_START_REQUESTED)
+            VpnStatusObservable.updateHealth(HealthState.STARTING)
+            // Record the requested isolation scope. This is a request only: the Tor backend
+            // decides whether it can create separate circuits, so the log must not promise it.
+            LogObservable.getInstance().addLog(
+                "Isolation requested: " + featurePreferences.isolationScope.name.lowercase() +
+                    " (backend-permitting)"
+            )
             Log.v(TAG, "service ($taskID): starting vpn... ")
             if (OnionMasq.isRunning()) {
                 Log.v(TAG, "service ($taskID): stopping previous Tor session... ")
@@ -510,8 +532,18 @@ class TorVpnService : VpnService() {
         // Exception messages and stack traces can contain network or endpoint metadata.
         Log.e(TAG, "VPN startup failed ($taskID): " + e.javaClass.simpleName)
         when (e) {
-            is SecurityException -> stop(ConnectionState.PRIVATE_DNS_ERROR, taskID)
+            is SecurityException -> {
+                VpnStatusObservable.updateHealth(
+                    HealthState.BLOCKED,
+                    lastErrorClass = "permission"
+                )
+                stop(ConnectionState.PRIVATE_DNS_ERROR, taskID)
+            }
             else -> {
+                VpnStatusObservable.updateHealth(
+                    HealthState.DEGRADED,
+                    lastErrorClass = "startup"
+                )
                 scheduleAutomaticRecoveryIfEnabled()
                 stop(ConnectionState.CONNECTION_ERROR, taskID)
             }
@@ -519,6 +551,10 @@ class TorVpnService : VpnService() {
     }
 
     private fun scheduleAutomaticRecoveryIfEnabled() {
+        if (preferenceHelper.pauseRecoveryOnBatterySaver && isPowerSaveMode()) {
+            LogObservable.getInstance().addLog("Automatic recovery paused (battery saver)")
+            return
+        }
         val plan = AutomaticRecoveryPlanner.plan(
             enabled = preferenceHelper.automaticRecovery,
             attemptsSoFar = preferenceHelper.recoveryAttempts,
@@ -530,6 +566,7 @@ class TorVpnService : VpnService() {
             backoffPolicy = recoveryBackoffPolicy
         ) ?: return
         preferenceHelper.recoveryAttempts = plan.nextAttempt
+        VpnStatusObservable.updateHealth(HealthState.RECOVERING, attempt = plan.nextAttempt)
         // Retry with the next configured line first; order only, nothing is dropped.
         plan.rotatedBridgeLines?.let { preferenceHelper.bridgeLines = it }
         failOverBridgeTransportIfEnabled()
@@ -537,6 +574,10 @@ class TorVpnService : VpnService() {
         notificationManager.notifyRecoveryScheduled()
         LogObservable.getInstance().addLog("Automatic recovery scheduled")
     }
+
+    private fun isPowerSaveMode(): Boolean = runCatching {
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }.getOrDefault(false)
 
     /**
      * Opt-in: after a failed attempt, switch between the two built-in bridge transports so the

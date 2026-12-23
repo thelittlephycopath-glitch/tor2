@@ -28,6 +28,10 @@ class PreferenceHelper(context: Context) {
         const val AUTOMATIC_RECOVERY = "automatic_recovery"
         const val AUTOMATIC_BRIDGE_FAILOVER = "automatic_bridge_failover"
         const val RECOVERY_ATTEMPTS = "recovery_attempts"
+        const val ISOLATE_PER_APP = "isolate_per_app"
+        const val ISOLATE_PER_REQUEST = "isolate_per_request"
+        const val PREFER_STEALTH_TRANSPORTS = "prefer_stealth_transports"
+        const val PAUSE_RECOVERY_ON_BATTERY_SAVER = "pause_recovery_on_battery_saver"
 
         private const val PREF_VERSION = 1 // BUMP THIS MANUALLY ON ADDING NEW MIGRATION STEP
         private const val MIGRATION_VERSION = "migration_version"
@@ -163,6 +167,30 @@ class PreferenceHelper(context: Context) {
     var recoveryAttempts: Int
         get() = sharedPreference.getInt(RECOVERY_ATTEMPTS, 0)
         set(value) = sharedPreference.edit { putInt(RECOVERY_ATTEMPTS, value) }
+
+    /**
+     * Requests one Tor circuit per app. This is an isolation *request*: the Tor backend decides
+     * whether it can honor it.
+     */
+    var isolatePerApp
+        get() = sharedPreference.getBoolean(ISOLATE_PER_APP, false)
+        set(value) = sharedPreference.edit { putBoolean(ISOLATE_PER_APP, value) }
+
+    /** Requests one circuit per app and request class (strongest). Implies [isolatePerApp]. */
+    var isolatePerRequest
+        get() = sharedPreference.getBoolean(ISOLATE_PER_REQUEST, false)
+        set(value) = sharedPreference.edit { putBoolean(ISOLATE_PER_REQUEST, value) }
+
+    /** Prefers censorship-resistant transports when choosing between available ones. */
+    var preferStealthTransports
+        get() = sharedPreference.getBoolean(PREFER_STEALTH_TRANSPORTS, false)
+        set(value) = sharedPreference.edit { putBoolean(PREFER_STEALTH_TRANSPORTS, value) }
+
+    /** Skips automatic recovery retries while Android battery saver is active. */
+    var pauseRecoveryOnBatterySaver
+        get() = sharedPreference.getBoolean(PAUSE_RECOVERY_ON_BATTERY_SAVER, false)
+        set(value) =
+            sharedPreference.edit { putBoolean(PAUSE_RECOVERY_ON_BATTERY_SAVER, value) }
 
     var shouldMigrateProtectedApps
         get() = sharedPreference.getBoolean(SHOULD_MIGRATE_PROTECTED_APPS, true)

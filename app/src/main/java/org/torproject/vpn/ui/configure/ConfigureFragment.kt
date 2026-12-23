@@ -1,5 +1,6 @@
 package org.torproject.vpn.ui.configure
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
@@ -15,8 +16,12 @@ import androidx.fragment.app.viewModels
 import androidx.navigation.fragment.findNavController
 import org.torproject.vpn.MainActivityViewModel
 import org.torproject.vpn.R
+import org.torproject.vpn.autonomy.AndroidLeakVerificationProbe
+import org.torproject.vpn.autonomy.LeakVerificationGate
 import org.torproject.vpn.databinding.FragmentConfigureBinding
 import org.torproject.vpn.extensions.navigateTo
+import org.torproject.vpn.features.PanicAction
+import org.torproject.vpn.features.PanicPlan
 import org.torproject.vpn.ui.base.view.BaseDialogFragment
 import org.torproject.vpn.ui.configure.model.ConfigureFragmentViewModel
 import org.torproject.vpn.ui.navigation.Destination
@@ -53,6 +58,24 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
             configureFragmentViewModel.automaticBridgeFailover.value
         binding.automaticBridgeFailover.setOnCheckedChangeListener(
             configureFragmentViewModel::onAutomaticBridgeFailoverChanged
+        )
+        binding.isolatePerApp.isChecked = configureFragmentViewModel.isolatePerApp.value
+        binding.isolatePerApp.setOnCheckedChangeListener(
+            configureFragmentViewModel::onIsolatePerAppChanged
+        )
+        binding.isolatePerRequest.isChecked = configureFragmentViewModel.isolatePerRequest.value
+        binding.isolatePerRequest.setOnCheckedChangeListener(
+            configureFragmentViewModel::onIsolatePerRequestChanged
+        )
+        binding.preferStealthTransports.isChecked =
+            configureFragmentViewModel.preferStealthTransports.value
+        binding.preferStealthTransports.setOnCheckedChangeListener(
+            configureFragmentViewModel::onPreferStealthTransportsChanged
+        )
+        binding.pauseRecoveryOnBatterySaver.isChecked =
+            configureFragmentViewModel.pauseRecoveryOnBatterySaver.value
+        binding.pauseRecoveryOnBatterySaver.setOnCheckedChangeListener(
+            configureFragmentViewModel::onPauseRecoveryOnBatterySaverChanged
         )
         binding.verboseLogs.isChecked = configureFragmentViewModel.verboseLogs.value
         setCheckedChangeListener(binding)
@@ -150,6 +173,61 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
 
     override fun onExitLocationClicked(v: View) {
         requireContext().navigateTo(Destination.ExitSelection)
+    }
+
+    override fun onLeakCheckClicked(v: View) {
+        val context = v.context
+        val report = AndroidLeakVerificationProbe(context).collectDiagnosticReport()
+        val gate = LeakVerificationGate().evaluate(
+            evidence = report.evidence,
+            nowElapsedRealtimeMillis = report.snapshot.observedAtElapsedRealtimeMillis
+        )
+        val snapshot = report.snapshot
+        val lines = listOf(
+            getString(R.string.leak_check_vpn_active, snapshot.vpnTransportActive),
+            getString(R.string.leak_check_ipv4_route, snapshot.ipv4DefaultRoutePresent),
+            getString(R.string.leak_check_ipv6_route, snapshot.ipv6DefaultRoutePresent),
+            getString(R.string.leak_check_dns, snapshot.expectedTorDnsServersPresent),
+            getString(R.string.leak_check_always_on, snapshot.alwaysOnLockdownSettingsConfigured),
+            "",
+            getString(
+                R.string.leak_check_gate,
+                if (gate.passed) "PASS" else "FAIL",
+                gate.failures.joinToString(", ") { it.name }
+            )
+        )
+        AlertDialog.Builder(context)
+            .setTitle(R.string.leak_check_title)
+            .setMessage(lines.joinToString("\n"))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    override fun onPanicClicked(v: View) {
+        val context = v.context
+        val options = arrayOf(
+            getString(R.string.panic_also_delete_bridges),
+            getString(R.string.panic_also_disable_recovery)
+        )
+        val selected = booleanArrayOf(false, false)
+        AlertDialog.Builder(context)
+            .setTitle(R.string.panic_title)
+            .setMessage(R.string.panic_message)
+            .setMultiChoiceItems(options, selected) { _, index, checked ->
+                selected[index] = checked
+            }
+            .setPositiveButton(R.string.panic_confirm) { _, _ ->
+                PanicAction.execute(
+                    context,
+                    PanicPlan(
+                        clearSealedBridgeLines = selected[0],
+                        disableAutoReconnect = selected[1]
+                    )
+                )
+                Toast.makeText(context, R.string.panic_done, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onOverlayLabClicked(v: View) {

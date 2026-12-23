@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.torproject.onionmasq.logging.LogObservable
+import org.torproject.vpn.features.HealthSnapshot
+import org.torproject.vpn.features.HealthState
 import org.torproject.vpn.utils.updateDataUsage
 
 enum class ConnectionState {
@@ -34,6 +36,23 @@ object VpnStatusObservable {
     val hasInternetConnectivity: StateFlow<Boolean> = _hasInternetConnectivity
 
     private var startTime = 0L
+
+    private val _health = MutableStateFlow(HealthSnapshot(HealthState.IDLE))
+
+    /** Redacted bootstrap/health timeline; safe to display or export. */
+    val health: StateFlow<HealthSnapshot> = _health
+
+    /**
+     * Updates the health timeline. Only coarse, redacted values are accepted: callers pass an
+     * error *class*, never a raw message, endpoint, or secret.
+     */
+    fun updateHealth(
+        state: HealthState,
+        attempt: Int = _health.value.attempt,
+        lastErrorClass: String? = _health.value.lastErrorClass
+    ) {
+        _health.update { HealthSnapshot(state, attempt, lastErrorClass) }
+    }
 
     var isAlwaysOnBooting = AtomicBoolean(false)
 
