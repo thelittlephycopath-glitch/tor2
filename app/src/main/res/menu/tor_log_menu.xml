@@ -6,7 +6,7 @@
         android:id="@+id/copy"
         android:icon="@drawable/ic_copy_simple"
         android:title="@string/action_copy_logs"
-        app:showAsAction="always" />
+        app:showAsAction="ifRoom" />
 
     <item
         android:id="@+id/copy_diagnostics"
