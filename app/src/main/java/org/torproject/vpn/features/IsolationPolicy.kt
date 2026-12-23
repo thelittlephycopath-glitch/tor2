@@ -28,23 +28,42 @@ enum class RequestClass {
         get() = name.lowercase()
 }
 
+private const val FNV_OFFSET_BASIS = -3750763034362895579L // 0xcbf29ce484222325 as signed
+private const val FNV_PRIME = 0x100000001b3L
+
+/**
+ * Stable, non-reversible 64-bit FNV-1a tag of an app identifier, as 16 hex digits.
+ *
+ * Must match `gtor_core::isolation::app_tag` exactly. Bucket labels use this tag instead of the
+ * raw package name, so the app identity never appears in a log, notification, or exported
+ * diagnostic.
+ */
+fun appTag(appId: String): String {
+    var hash = FNV_OFFSET_BASIS
+    for (b in appId.toByteArray(Charsets.UTF_8)) {
+        hash = hash xor (b.toLong() and 0xFF)
+        hash *= FNV_PRIME
+    }
+    return java.lang.Long.toHexString(hash).padStart(16, '0')
+}
+
 /**
  * A stable, non-identifying isolation bucket.
  *
  * [appId] must be a non-sensitive identifier (package name or UID), never user data, a
- * destination host, or content.
+ * destination host, or content. It is hashed before it is ever displayed.
  */
 data class IsolationKey(
     val scope: IsolationScope,
     val appId: String,
     val requestClass: RequestClass
 ) {
-    /** Label safe to display or log: no destination and no content. */
+    /** Label safe to display or log: no destination, no content, and no raw app id. */
     val bucketLabel: String
         get() = when (scope) {
             IsolationScope.SHARED -> "shared"
-            IsolationScope.PER_APP -> "app:$appId"
-            IsolationScope.PER_APP_REQUEST_CLASS -> "app:$appId:${requestClass.tag}"
+            IsolationScope.PER_APP -> "app:${appTag(appId)}"
+            IsolationScope.PER_APP_REQUEST_CLASS -> "app:${appTag(appId)}:${requestClass.tag}"
         }
 
     companion object {

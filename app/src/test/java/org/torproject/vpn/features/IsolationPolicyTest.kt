@@ -22,7 +22,7 @@ class IsolationPolicyTest {
         val other = IsolationKey.forRequest(IsolationScope.PER_APP, "com.b", RequestClass.GENERAL)
         assertEquals(dns.bucketLabel, general.bucketLabel)
         assertNotEquals(dns.bucketLabel, other.bucketLabel)
-        assertEquals("app:com.a", dns.bucketLabel)
+        assertEquals("app:" + appTag("com.a"), dns.bucketLabel)
     }
 
     @Test
@@ -42,7 +42,15 @@ class IsolationPolicyTest {
             IsolationKey.forRequest(IsolationScope.PER_APP_REQUEST_CLASS, "com.b", RequestClass.DNS)
         assertNotEquals(dns.bucketLabel, general.bucketLabel)
         assertNotEquals(dns.bucketLabel, dnsOther.bucketLabel)
-        assertEquals("app:com.a:dns", dns.bucketLabel)
+        assertEquals("app:" + appTag("com.a") + ":dns", dns.bucketLabel)
+    }
+
+    @Test
+    fun appTagMatchesTheRustCore() {
+        // Pinned cross-language vectors: gtor_core::isolation::app_tag asserts the same values.
+        assertEquals("6e16978e1e7ceec3", appTag("com.a"))
+        assertEquals("6e16988e1e7cf076", appTag("com.b"))
+        assertEquals("cbf29ce484222325", appTag(""))
     }
 
     @Test
@@ -54,6 +62,7 @@ class IsolationPolicyTest {
                 RequestClass.INTERACTIVE
             )
         assertFalse(key.bucketLabel.contains("://"))
+        assertFalse(key.bucketLabel.contains("com."))
         assertTrue(key.bucketLabel.startsWith("app:"))
     }
 }

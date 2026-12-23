@@ -32,6 +32,16 @@ class NativeBridgeTest {
         assertEquals(kotlin?.toList(), native?.toList())
     }
 
+    @Test
+    fun nativeErrorClassMatchesTheDocumentedClassesWhenLoaded() {
+        assumeTrue("Native library not on java.library.path", NativeBridge.isAvailable())
+        // Same vectors as gtor_core::features::redact_error_class and FeaturesTest.
+        assertEquals("timeout", NativeBridge.redactErrorClass("Timeout at 1.2.3.4"))
+        assertEquals("bridge", NativeBridge.redactErrorClass("BRIDGE failed"))
+        assertEquals("unknown", NativeBridge.redactErrorClass(""))
+        assertEquals("error", NativeBridge.redactErrorClass("something else"))
+    }
+
     private fun buildEchoRequest(): ByteArray {
         // IPv4 header (20) + ICMP echo request (8)
         val p = ByteArray(28)

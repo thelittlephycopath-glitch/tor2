@@ -14,8 +14,9 @@ Settings: **Per-app circuits** and **Per-request isolation**.
 - **What the app cannot do:** create Tor circuits. Isolation is enforced (or not) by the
   Tor/Onionmasq backend. The UI and log deliberately say "backend-permitting" because this
   build cannot verify that separate circuits exist.
-- **Bucket keys contain no destinations or content.** They are `shared`, `app:<package>`,
-  or `app:<package>:<request-class>` only.
+- **Bucket keys contain no destinations, content, or raw app identity.** They are
+  `shared`, `app:<fnv1a-tag>`, or `app:<fnv1a-tag>:<request-class>`, where the tag is a
+  stable 64-bit hash of the package name (matching Rust and Kotlin implementations).
 
 Per-request isolation is the strongest request and may reduce speed; it implies per-app
 isolation.

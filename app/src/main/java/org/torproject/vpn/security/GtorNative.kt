@@ -11,3 +11,5 @@ package org.torproject.vpn.security
 internal external fun nativeRotateBridgeLines(lines: Array<String>): Array<String>?
 
 internal external fun nativeBuildEchoReply(packet: ByteArray): ByteArray?
+
+internal external fun nativeRedactErrorClass(raw: String): String?
