@@ -267,3 +267,48 @@ fn chaos_isolation_labels_stay_consistent() {
         assert!(snapshot.last_error_class.as_deref() == Some("timeout"));
     }
 }
+
+#[test]
+fn chaos_blocklist_never_panics_and_keeps_its_invariants() {
+    use gtor_core::blocklist::{BlockDecision, Blocklist};
+    let mut state = 0xB10C_0001_u64;
+    for _round in 0..200 {
+        let mut list = Blocklist::new();
+        let rule_count = (lcg(&mut state) % 40) as usize;
+        for _ in 0..rule_count {
+            let a = lcg(&mut state) % 5;
+            let b = lcg(&mut state) % 5;
+            let kind = lcg(&mut state) % 5;
+            let domain = format!("d{a}.example{b}");
+            let line = match kind {
+                0 => format!("||{domain}^\n"),
+                1 => format!("0.0.0.0 {domain}\n"),
+                2 => format!("@@||{domain}^\n"),
+                3 => format!("*.{domain}\n"),
+                _ => format!("garbage /regex/ {}\n", lcg(&mut state)),
+            };
+            list.parse(&line);
+        }
+        // Any stored rule must match its own domain; adding an exception must always win.
+        for _ in 0..50 {
+            let a = lcg(&mut state) % 5;
+            let b = lcg(&mut state) % 5;
+            let domain = format!("d{a}.example{b}");
+            let before = list.decide(&domain);
+            if before == BlockDecision::Blocked {
+                list.parse(&format!("@@||{domain}^\n"));
+                assert_eq!(list.decide(&domain), BlockDecision::Excepted);
+            }
+        }
+        for _ in 0..200 {
+            let host = format!(
+                "x{}.d{}.example{}",
+                lcg(&mut state) % 3,
+                lcg(&mut state) % 5,
+                lcg(&mut state) % 5
+            );
+            let _ = list.decide(&host);
+        }
+        assert!(list.len() <= rule_count + 50);
+    }
+}

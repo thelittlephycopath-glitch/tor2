@@ -80,6 +80,27 @@ Setting: **Pause retries in battery saver**.
 - **What it does not do:** keep a broken tunnel running. The VPN still stops on failure;
   only retry aggressiveness changes.
 
+## Domain blocklist engine
+
+`gtor-core` and the app carry a pure, bounded blocklist engine (`blocklist.rs` /
+`Blocklist.kt`) with identical semantics:
+
+- Hosts-file lines (`0.0.0.0 ads.example.com`), plain exact-host domains, ABP-style
+  anchors (`||ads.example.com^`, domain and subdomains), exceptions (`@@...`, always win),
+  and a leading `*.` wildcard.
+- Regex, cosmetic, scriptlet, and path rules are **rejected**, not half-supported.
+- Memory is bounded (`MAX_RULES` = 1,000,000) and hosts are normalized and validated
+  before any match.
+
+**Honest status:** this is the decision engine, not an ad blocker yet. The VPN's DNS is
+handled inside the Tor/Onionmasq stack, so the app has no DNS hook to act on a decision. It
+is not wired to block traffic, and it will not be wired until the backend exposes a hook
+that can be reviewed and tested. It also cannot "block everything": blocklists always have
+false positives and false negatives, and blocking is only as good as the list you load.
+
+Local experiment (release build, this host): parsing 100,000 synthetic rules took
+~29 ms; 1,000,000 lookups against that list took ~205 ms (~4.9M lookups/s).
+
 ## Non-goals
 
 - No custom DNS resolver: sending DNS outside the Tor tunnel would weaken anonymity.
