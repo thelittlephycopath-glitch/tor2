@@ -62,6 +62,8 @@ import org.torproject.vpn.autonomy.PrivacyPostureAdvisor
 import org.torproject.vpn.autonomy.PrivacyPostureIssue
 import org.torproject.vpn.autonomy.RecoveryBackoffPolicy
 import org.torproject.vpn.autonomy.Transport
+import org.torproject.vpn.features.FeaturePreferences
+import org.torproject.vpn.features.FeaturePreferenceValues
 import org.torproject.vpn.ui.approuting.data.AppManager
 import org.torproject.vpn.utils.Country
 import org.torproject.vpn.utils.PreferenceHelper
@@ -84,6 +86,14 @@ class TorVpnService : VpnService() {
     private lateinit var notificationManager: VpnNotificationManager
     private lateinit var appManager: AppManager
     private lateinit var preferenceHelper: PreferenceHelper
+    private val featurePreferences: FeaturePreferences
+        get() = FeaturePreferences(
+            FeaturePreferenceValues(
+                isolatePerApp = preferenceHelper.isolatePerApp,
+                isolatePerRequest = preferenceHelper.isolatePerRequest,
+                preferStealthTransports = preferenceHelper.preferStealthTransports
+            )
+        )
     private lateinit var connectivityHandler: ConnectivityHandler
     private val autonomyCoordinator = AutonomyCoordinator(
         elapsedRealtimeClock = { SystemClock.elapsedRealtime() }
@@ -418,6 +428,12 @@ class TorVpnService : VpnService() {
             autonomyTunnelAttemptStartedAtMillis = SystemClock.elapsedRealtime()
             autonomyOnionMasqStartAttempted = false
             observeAutonomyEvent(AutonomyEventType.TUNNEL_START_REQUESTED)
+            // Record the requested isolation scope. This is a request only: the Tor backend
+            // decides whether it can create separate circuits, so the log must not promise it.
+            LogObservable.getInstance().addLog(
+                "Isolation requested: " + featurePreferences.isolationScope.name.lowercase() +
+                    " (backend-permitting)"
+            )
             Log.v(TAG, "service ($taskID): starting vpn... ")
             if (OnionMasq.isRunning()) {
                 Log.v(TAG, "service ($taskID): stopping previous Tor session... ")

@@ -64,6 +64,12 @@
     <string name="connect_automatically_description">Connect to the Tor network automatically when launched</string>
     <string name="automatic_bridge_failover">Bridge failover</string>
     <string name="automatic_bridge_failover_description">Try the other built-in bridge type after a failed attempt. Only applies with automatic recovery.</string>
+    <string name="isolate_per_app">Per-app circuits</string>
+    <string name="isolate_per_app_description">Request a separate Tor circuit for each app. The Tor backend decides whether it can honor this; it is not a guarantee.</string>
+    <string name="isolate_per_request">Per-request isolation</string>
+    <string name="isolate_per_request_description">Also request a separate circuit per request class for each app (strongest, may be slower). Implies per-app circuits.</string>
+    <string name="prefer_stealth_transports">Prefer stealth transports</string>
+    <string name="prefer_stealth_transports_description">Prefer censorship-resistant transports (WebTunnel, Snowflake, obfs4) when available. Depends on the bundled Tor stack and bridge availability.</string>
     <string name="overlay_lab">Overlay lab (experimental)</string>
     <string name="overlay_lab_description">A sandbox network inside this app: only 10.255.0.0/24 is captured and answered locally. Stop the Tor VPN first.</string>
     <string name="overlay_lab_stop_tor_first">Stop the Tor VPN before starting the overlay lab.</string>

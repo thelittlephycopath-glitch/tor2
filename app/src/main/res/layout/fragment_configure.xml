@@ -122,6 +122,51 @@
                     app:subTitleMaxLines="4"/>
 
                 <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/isolate_per_app"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/isolate_per_app_description"
+                    app:checked="@{viewModel.isolatePerApp}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/isolate_per_app"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/isolate_per_request"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/isolate_per_request_description"
+                    app:checked="@{viewModel.isolatePerRequest}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/isolate_per_request"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/prefer_stealth_transports"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/prefer_stealth_transports_description"
+                    app:checked="@{viewModel.preferStealthTransports}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/prefer_stealth_transports"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/bridges"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

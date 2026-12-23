@@ -54,6 +54,19 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
         binding.automaticBridgeFailover.setOnCheckedChangeListener(
             configureFragmentViewModel::onAutomaticBridgeFailoverChanged
         )
+        binding.isolatePerApp.isChecked = configureFragmentViewModel.isolatePerApp.value
+        binding.isolatePerApp.setOnCheckedChangeListener(
+            configureFragmentViewModel::onIsolatePerAppChanged
+        )
+        binding.isolatePerRequest.isChecked = configureFragmentViewModel.isolatePerRequest.value
+        binding.isolatePerRequest.setOnCheckedChangeListener(
+            configureFragmentViewModel::onIsolatePerRequestChanged
+        )
+        binding.preferStealthTransports.isChecked =
+            configureFragmentViewModel.preferStealthTransports.value
+        binding.preferStealthTransports.setOnCheckedChangeListener(
+            configureFragmentViewModel::onPreferStealthTransportsChanged
+        )
         binding.verboseLogs.isChecked = configureFragmentViewModel.verboseLogs.value
         setCheckedChangeListener(binding)
 

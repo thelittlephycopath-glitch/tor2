@@ -72,6 +72,51 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
         preferenceHelper.automaticBridgeFailover
     )
 
+    val isolatePerApp: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.ISOLATE_PER_APP == changedKey) {
+                trySend(preferenceHelper.isolatePerApp)
+            }
+        }
+        trySend(preferenceHelper.isolatePerApp)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.isolatePerApp
+    )
+
+    val isolatePerRequest: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.ISOLATE_PER_REQUEST == changedKey) {
+                trySend(preferenceHelper.isolatePerRequest)
+            }
+        }
+        trySend(preferenceHelper.isolatePerRequest)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.isolatePerRequest
+    )
+
+    val preferStealthTransports: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.PREFER_STEALTH_TRANSPORTS == changedKey) {
+                trySend(preferenceHelper.preferStealthTransports)
+            }
+        }
+        trySend(preferenceHelper.preferStealthTransports)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.preferStealthTransports
+    )
+
     val verboseLogs: StateFlow<Boolean> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
             if (PreferenceHelper.VERBOSE_LOGGING == changedKey) {
@@ -130,6 +175,31 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
     fun onAutomaticBridgeFailoverChanged(compoundButton: CompoundButton, isChecked: Boolean) {
         if (compoundButton.isPressed) {
             preferenceHelper.automaticBridgeFailover = isChecked
+        }
+    }
+
+    fun onIsolatePerAppChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.isolatePerApp = isChecked
+            if (!isChecked) {
+                // Per-request isolation is meaningless without per-app isolation.
+                preferenceHelper.isolatePerRequest = false
+            }
+        }
+    }
+
+    fun onIsolatePerRequestChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.isolatePerRequest = isChecked
+            if (isChecked) {
+                preferenceHelper.isolatePerApp = true
+            }
+        }
+    }
+
+    fun onPreferStealthTransportsChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.preferStealthTransports = isChecked
         }
     }
 
