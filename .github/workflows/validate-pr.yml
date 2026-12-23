@@ -58,6 +58,18 @@ jobs:
             tor2-android-builder \
             env BUILD_AAB=0 bash scripts/reproducible_build.sh
 
+      - name: Test Rust gtor-core
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --volume "$GITHUB_WORKSPACE:/build/vpn" \
+            --volume "${RUNNER_TEMP}/tor2-cargo/registry:/root/.cargo/registry" \
+            --volume "${RUNNER_TEMP}/tor2-cargo/git:/root/.cargo/git" \
+            --workdir /build/vpn \
+            tor2-android-builder \
+            bash -lc 'cargo test --manifest-path rust/gtor-core/Cargo.toml'
+
       - name: Compile Android instrumentation tests
         shell: bash
         run: |
