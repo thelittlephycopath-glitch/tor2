@@ -115,7 +115,10 @@ class Blocklist {
             }
         }
 
-        if (line.contains("##") || line.contains("#@#") || line.contains("#?#") ||
+        if (
+            line.contains("##") ||
+            line.contains("#@#") ||
+            line.contains("#?#") ||
             line.startsWith('/')
         ) {
             return Result.failure(IllegalArgumentException())
