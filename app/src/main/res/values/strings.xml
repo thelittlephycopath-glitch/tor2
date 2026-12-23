@@ -269,6 +269,8 @@
     <string name="up_content_description">Upload</string>
     <string name="down_content_description">Download</string>
     <string name="current_state">Current state: </string>
+    <string name="recovery_section">Recovery</string>
+    <string name="privacy_section">Privacy</string>
     <string name="advanced">Advanced</string>
     <string name="beta_intro">Welcome to the beta. Before you get started, there are some things you should know:</string>
     <string name="beta_test_thoroughly">Test thoroughly</string>

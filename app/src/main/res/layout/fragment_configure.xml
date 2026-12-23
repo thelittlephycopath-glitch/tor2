@@ -40,7 +40,7 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <androidx.appcompat.widget.AppCompatTextView
+                                                                                                                                                                                                                                                                                <androidx.appcompat.widget.AppCompatTextView
                     style="@style/paragraph_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -48,7 +48,7 @@
                     android:paddingVertical="@dimen/compact_padding"
                     android:text="@string/general" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
+<org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/apps"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -58,7 +58,7 @@
                     android:background="@drawable/bg_config_item_square"
                     android:onClick="@{handler::onAppsClicked}" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
+<org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/app_icon"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -76,7 +76,7 @@
                     android:paddingVertical="@dimen/compact_padding"
                     android:text="@string/connection" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
+<org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/quickstart"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -91,67 +91,28 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/automatic_recovery"
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/bridges"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:hideDrawable="true"
-                    app:hideSwitch="false"
-                    android:clickable="true"
-                    android:focusable="true"
-                    app:secondaryText="@string/automatic_recovery_description"
-                    app:checked="@{viewModel.automaticRecovery}"
+                    app:secondaryText="@string/bridge_addresses"
+                    app:text="@string/bridges"
                     android:background="@drawable/bg_config_item_square"
-                    app:text="@string/automatic_recovery"
-                    app:singleLineTile="false"
-                    app:subTitleMaxLines="4"/>
+                    android:onClick="@{handler::onBridgeSettingsClicked}" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/automatic_bridge_failover"
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/exit_location"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:hideDrawable="true"
-                    app:hideSwitch="false"
-                    android:clickable="true"
-                    android:focusable="true"
-                    app:secondaryText="@string/automatic_bridge_failover_description"
-                    app:checked="@{viewModel.automaticBridgeFailover}"
+                    app:secondaryText="@string/exit_location_automatic"
+                    app:text="@string/exit_location"
                     android:background="@drawable/bg_config_item_square"
-                    app:text="@string/automatic_bridge_failover"
-                    app:singleLineTile="false"
-                    app:subTitleMaxLines="4"/>
+                    android:enabled="@{viewModel.exitNodeSelectionEnabled}"
+                    android:onClick="@{handler::onExitLocationClicked}" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/isolate_per_app"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:hideDrawable="true"
-                    app:hideSwitch="false"
-                    android:clickable="true"
-                    android:focusable="true"
-                    app:secondaryText="@string/isolate_per_app_description"
-                    app:checked="@{viewModel.isolatePerApp}"
-                    android:background="@drawable/bg_config_item_square"
-                    app:text="@string/isolate_per_app"
-                    app:singleLineTile="false"
-                    app:subTitleMaxLines="4"/>
-
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/isolate_per_request"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:hideDrawable="true"
-                    app:hideSwitch="false"
-                    android:clickable="true"
-                    android:focusable="true"
-                    app:secondaryText="@string/isolate_per_request_description"
-                    app:checked="@{viewModel.isolatePerRequest}"
-                    android:background="@drawable/bg_config_item_square"
-                    app:text="@string/isolate_per_request"
-                    app:singleLineTile="false"
-                    app:subTitleMaxLines="4"/>
-
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
+<org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/prefer_stealth_transports"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -166,26 +127,116 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/bridges"
+                <androidx.appcompat.widget.AppCompatTextView
+                    style="@style/paragraph_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    app:hideDrawable="true"
-                    app:secondaryText="@string/bridge_addresses"
-                    app:text="@string/bridges"
-                    android:background="@drawable/bg_config_item_square"
-                    android:onClick="@{handler::onBridgeSettingsClicked}" />
+                    android:paddingHorizontal="@dimen/activity_horizontal_margin"
+                    android:paddingVertical="@dimen/compact_padding"
+                    android:text="@string/recovery_section" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/exit_location"
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/automatic_recovery"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:hideDrawable="true"
-                    app:secondaryText="@string/exit_location_automatic"
-                    app:text="@string/exit_location"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/automatic_recovery_description"
+                    app:checked="@{viewModel.automaticRecovery}"
                     android:background="@drawable/bg_config_item_square"
-                    android:enabled="@{viewModel.exitNodeSelectionEnabled}"
-                    android:onClick="@{handler::onExitLocationClicked}" />
+                    app:text="@string/automatic_recovery"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/automatic_bridge_failover"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/automatic_bridge_failover_description"
+                    app:checked="@{viewModel.automaticBridgeFailover}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/automatic_bridge_failover"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/pause_recovery_on_battery_saver"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/pause_recovery_on_battery_saver_description"
+                    app:checked="@{viewModel.pauseRecoveryOnBatterySaver}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/pause_recovery_on_battery_saver"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <androidx.appcompat.widget.AppCompatTextView
+                    style="@style/paragraph_title"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingHorizontal="@dimen/activity_horizontal_margin"
+                    android:paddingVertical="@dimen/compact_padding"
+                    android:text="@string/privacy_section" />
+
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/isolate_per_app"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/isolate_per_app_description"
+                    app:checked="@{viewModel.isolatePerApp}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/isolate_per_app"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/isolate_per_request"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/isolate_per_request_description"
+                    app:checked="@{viewModel.isolatePerRequest}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/isolate_per_request"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/leak_check"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:secondaryText="@string/leak_check_description"
+                    app:text="@string/leak_check"
+                    android:background="@drawable/bg_config_item_square"
+                    android:onClick="@{handler::onLeakCheckClicked}" />
+
+<org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/panic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:secondaryText="@string/panic_description"
+                    app:text="@string/panic"
+                    android:background="@drawable/bg_config_item_square"
+                    android:onClick="@{handler::onPanicClicked}" />
 
                 <androidx.appcompat.widget.AppCompatTextView
                     style="@style/paragraph_title"
@@ -205,7 +256,7 @@
                     android:background="@drawable/bg_config_item_square"
                     android:onClick="@{handler::onTorLogsClicked}" />
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
+<org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/verbose_logs"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -220,7 +271,7 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-                <androidx.constraintlayout.widget.ConstraintLayout
+<androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
                     <org.torproject.vpn.ui.base.view.IconTextEntryView
@@ -247,42 +298,7 @@
                         app:layout_constraintEnd_toEndOf="parent"/>
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/leak_check"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:hideDrawable="true"
-                    app:secondaryText="@string/leak_check_description"
-                    app:text="@string/leak_check"
-                    android:background="@drawable/bg_config_item_square"
-                    android:onClick="@{handler::onLeakCheckClicked}" />
-
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/pause_recovery_on_battery_saver"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:hideDrawable="true"
-                    app:hideSwitch="false"
-                    android:clickable="true"
-                    android:focusable="true"
-                    app:secondaryText="@string/pause_recovery_on_battery_saver_description"
-                    app:checked="@{viewModel.pauseRecoveryOnBatterySaver}"
-                    android:background="@drawable/bg_config_item_square"
-                    app:text="@string/pause_recovery_on_battery_saver"
-                    app:singleLineTile="false"
-                    app:subTitleMaxLines="4"/>
-
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
-                    android:id="@+id/panic"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    app:hideDrawable="true"
-                    app:secondaryText="@string/panic_description"
-                    app:text="@string/panic"
-                    android:background="@drawable/bg_config_item_square"
-                    android:onClick="@{handler::onPanicClicked}" />
-
-                <org.torproject.vpn.ui.base.view.IconTextEntryView
+<org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/overlay_lab"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
