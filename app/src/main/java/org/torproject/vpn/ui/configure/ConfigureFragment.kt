@@ -1,5 +1,6 @@
 package org.torproject.vpn.ui.configure
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.net.VpnService
 import android.os.Bundle
@@ -17,6 +18,8 @@ import org.torproject.vpn.MainActivityViewModel
 import org.torproject.vpn.R
 import org.torproject.vpn.databinding.FragmentConfigureBinding
 import org.torproject.vpn.extensions.navigateTo
+import org.torproject.vpn.features.PanicAction
+import org.torproject.vpn.features.PanicPlan
 import org.torproject.vpn.ui.base.view.BaseDialogFragment
 import org.torproject.vpn.ui.configure.model.ConfigureFragmentViewModel
 import org.torproject.vpn.ui.navigation.Destination
@@ -163,6 +166,33 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
 
     override fun onExitLocationClicked(v: View) {
         requireContext().navigateTo(Destination.ExitSelection)
+    }
+
+    override fun onPanicClicked(v: View) {
+        val context = v.context
+        val options = arrayOf(
+            getString(R.string.panic_also_delete_bridges),
+            getString(R.string.panic_also_disable_recovery)
+        )
+        val selected = booleanArrayOf(false, false)
+        AlertDialog.Builder(context)
+            .setTitle(R.string.panic_title)
+            .setMessage(R.string.panic_message)
+            .setMultiChoiceItems(options, selected) { _, index, checked ->
+                selected[index] = checked
+            }
+            .setPositiveButton(R.string.panic_confirm) { _, _ ->
+                PanicAction.execute(
+                    context,
+                    PanicPlan(
+                        clearSealedBridgeLines = selected[0],
+                        disableAutoReconnect = selected[1]
+                    )
+                )
+                Toast.makeText(context, R.string.panic_done, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onOverlayLabClicked(v: View) {

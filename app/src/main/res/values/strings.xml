@@ -69,6 +69,14 @@
     <string name="isolate_per_request">Per-request isolation</string>
     <string name="isolate_per_request_description">Also request a separate circuit per request class for each app (strongest, may be slower). Implies per-app circuits.</string>
     <string name="prefer_stealth_transports">Prefer stealth transports</string>
+    <string name="panic">Emergency stop</string>
+    <string name="panic_description">Stop the VPN and clear the session log right away.</string>
+    <string name="panic_title">Emergency stop</string>
+    <string name="panic_message">This stops the VPN and clears the session log. Optional extras are only applied if you check them.</string>
+    <string name="panic_also_delete_bridges">Also delete saved bridge lines</string>
+    <string name="panic_also_disable_recovery">Also disable automatic recovery</string>
+    <string name="panic_confirm">Stop now</string>
+    <string name="panic_done">VPN stopped and logs cleared</string>
     <string name="prefer_stealth_transports_description">Prefer censorship-resistant transports (WebTunnel, Snowflake, obfs4) when available. Depends on the bundled Tor stack and bridge availability.</string>
     <string name="overlay_lab">Overlay lab (experimental)</string>
     <string name="overlay_lab_description">A sandbox network inside this app: only 10.255.0.0/24 is captured and answered locally. Stop the Tor VPN first.</string>

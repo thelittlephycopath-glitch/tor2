@@ -163,7 +163,7 @@ pub fn decide_recovery_v2(attempt: u32, max_attempts: u32, can_rotate: bool) -> 
         return RecoveryDecision::GiveUp;
     }
     let delay_ms = (1000u64.saturating_mul(2u64.saturating_pow(attempt.min(6)))).min(30_000);
-    if can_rotate && attempt > 0 && attempt % 2 == 0 {
+    if can_rotate && attempt > 0 && attempt.is_multiple_of(2) {
         RecoveryDecision::RotateTransport { delay_ms }
     } else {
         RecoveryDecision::RetrySame { delay_ms }
@@ -220,7 +220,11 @@ mod tests {
 
     #[test]
     fn stealth_profiles_have_non_empty_orders() {
-        for p in [StealthProfile::Auto, StealthProfile::MaxStealth, StealthProfile::Stable] {
+        for p in [
+            StealthProfile::Auto,
+            StealthProfile::MaxStealth,
+            StealthProfile::Stable,
+        ] {
             assert!(!p.transport_order().is_empty());
         }
     }
@@ -229,7 +233,10 @@ mod tests {
     fn isolation_labels_are_stable() {
         assert_eq!(IsolationPreference::Default.label(), "default");
         assert_eq!(IsolationPreference::PerApp.label(), "per-app");
-        assert_eq!(IsolationPreference::PerRequestPreferred.label(), "per-request-preferred");
+        assert_eq!(
+            IsolationPreference::PerRequestPreferred.label(),
+            "per-request-preferred"
+        );
         assert!(IsolationPreference::PerRequestPreferred.is_aggressive());
     }
 
@@ -248,8 +255,14 @@ mod tests {
 
     #[test]
     fn recovery_v2_rotates_on_even_attempts() {
-        assert!(matches!(decide_recovery_v2(2, 5, true), RecoveryDecision::RotateTransport{..}));
-        assert!(matches!(decide_recovery_v2(1, 5, true), RecoveryDecision::RetrySame{..}));
+        assert!(matches!(
+            decide_recovery_v2(2, 5, true),
+            RecoveryDecision::RotateTransport { .. }
+        ));
+        assert!(matches!(
+            decide_recovery_v2(1, 5, true),
+            RecoveryDecision::RetrySame { .. }
+        ));
     }
 
     #[test]

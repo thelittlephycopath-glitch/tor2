@@ -100,8 +100,16 @@ mod tests {
 
     #[test]
     fn per_app_request_class_separates_buckets() {
-        let a = IsolationKey::new(IsolationScope::PerAppRequestClass, "com.a", RequestClass::Dns);
-        let b = IsolationKey::new(IsolationScope::PerAppRequestClass, "com.a", RequestClass::General);
+        let a = IsolationKey::new(
+            IsolationScope::PerAppRequestClass,
+            "com.a",
+            RequestClass::Dns,
+        );
+        let b = IsolationKey::new(
+            IsolationScope::PerAppRequestClass,
+            "com.a",
+            RequestClass::General,
+        );
         assert_ne!(a.bucket_label(), b.bucket_label());
         assert_eq!(a.bucket_label(), "app:com.a:dns");
         assert_eq!(b.bucket_label(), "app:com.a:general");

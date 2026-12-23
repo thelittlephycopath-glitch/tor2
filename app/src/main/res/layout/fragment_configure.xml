@@ -248,6 +248,16 @@
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
                 <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/panic"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:secondaryText="@string/panic_description"
+                    app:text="@string/panic"
+                    android:background="@drawable/bg_config_item_square"
+                    android:onClick="@{handler::onPanicClicked}" />
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/overlay_lab"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

@@ -204,3 +204,64 @@ fn chaos_switch_never_panics_and_invariants_hold() {
         }
     }
 }
+
+#[test]
+fn chaos_feature_decisions_never_panic_and_stay_bounded() {
+    use gtor_core::features::{decide_recovery_v2, redact_error_class, RecoveryDecision};
+    let mut state = 0xFEA7_0001_u64;
+    for _ in 0..50_000 {
+        let attempt = (lcg(&mut state) % 12) as u32;
+        let max_attempts = 1 + (lcg(&mut state) % 12) as u32;
+        let can_rotate = lcg(&mut state).is_multiple_of(2);
+        match decide_recovery_v2(attempt, max_attempts, can_rotate) {
+            RecoveryDecision::RetrySame { delay_ms }
+            | RecoveryDecision::RotateTransport { delay_ms } => {
+                assert!(delay_ms <= 30_000);
+                assert!(attempt < max_attempts);
+            }
+            RecoveryDecision::GiveUp => assert!(attempt >= max_attempts),
+        }
+        let class = redact_error_class(&format!("{}-{}", lcg(&mut state), lcg(&mut state)));
+        assert!(!class.is_empty());
+    }
+}
+
+#[test]
+fn chaos_isolation_labels_stay_consistent() {
+    use gtor_core::features::HealthSnapshot;
+    use gtor_core::features::HealthState;
+    use gtor_core::isolation::{IsolationKey, IsolationScope, RequestClass};
+    let mut state = 0x150_A710_u64;
+    let scopes = [
+        IsolationScope::Shared,
+        IsolationScope::PerApp,
+        IsolationScope::PerAppRequestClass,
+    ];
+    let classes = [
+        RequestClass::General,
+        RequestClass::Dns,
+        RequestClass::Interactive,
+    ];
+    for _ in 0..50_000 {
+        let scope = scopes[(lcg(&mut state) % scopes.len() as u64) as usize];
+        let class = classes[(lcg(&mut state) % classes.len() as u64) as usize];
+        let app = format!("app{}", lcg(&mut state) % 7);
+        let key = IsolationKey::new(scope, &app, class);
+        let label = key.bucket_label();
+        assert!(!label.is_empty());
+        assert!(!label.contains("://"));
+        match scope {
+            IsolationScope::Shared => assert_eq!(label, "shared"),
+            IsolationScope::PerApp => assert_eq!(label, format!("app:{app}")),
+            IsolationScope::PerAppRequestClass => {
+                assert_eq!(label, format!("app:{app}:{}", class.tag()))
+            }
+        }
+        let snapshot = HealthSnapshot::new(
+            HealthState::Recovering,
+            (lcg(&mut state) % 10) as u32,
+            Some(format!("timeout at {}", lcg(&mut state))),
+        );
+        assert!(snapshot.last_error_class.as_deref() == Some("timeout"));
+    }
+}
