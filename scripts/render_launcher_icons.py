@@ -39,11 +39,10 @@ LEAF = rgb("B47CFF")
 def sample(u, v):
     """Color at normalized point (u, v), topmost shape wins."""
     color = BG
-    # Circular background plate.
-    if (u - 0.5) ** 2 + (v - 0.5) ** 2 <= 0.5 ** 2:
-        color = BG
-    else:
-        return (0, 0, 0)
+    # Circular background plate, inset so the icon never touches its square bounds.
+    if (u - 0.5) ** 2 + (v - 0.5) ** 2 > 0.46 ** 2:
+        return (0, 0, 0, 0)
+    color = BG
     # Onion bulb.
     cx, cy, rx, ry = 0.5, 0.55, 0.30, 0.37
     d = ((u - cx) / rx) ** 2 + ((v - cy) / ry) ** 2
@@ -58,7 +57,7 @@ def sample(u, v):
     lx, ly, lrx, lry = 0.5, 0.20, 0.05, 0.09
     if ((u - lx) / lrx) ** 2 + ((v - ly) / lry) ** 2 <= 1.0:
         color = LEAF
-    return color
+    return (color[0], color[1], color[2], 255)
 
 
 def render(size):
@@ -66,17 +65,18 @@ def render(size):
     for y in range(size):
         row = bytearray()
         for x in range(size):
-            acc = [0, 0, 0]
+            acc = [0, 0, 0, 0]
             for sy in range(SS):
                 for sx in range(SS):
                     u = (x + (sx + 0.5) / SS) / size
                     v = (y + (sy + 0.5) / SS) / size
-                    r, g, b = sample(u, v)
+                    r, g, b, a = sample(u, v)
                     acc[0] += r
                     acc[1] += g
                     acc[2] += b
+                    acc[3] += a
             n = SS * SS
-            row.extend((acc[0] // n, acc[1] // n, acc[2] // n, 255))
+            row.extend((acc[0] // n, acc[1] // n, acc[2] // n, acc[3] // n))
         pixels.append(bytes(row))
     return b"".join(b"\x00" + row for row in pixels)
 
