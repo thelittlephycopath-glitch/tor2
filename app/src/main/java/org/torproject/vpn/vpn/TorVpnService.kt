@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Message
 import android.os.Messenger
+import android.os.PowerManager
 import android.os.SystemClock
 import android.system.OsConstants
 import android.util.Log
@@ -549,6 +550,10 @@ class TorVpnService : VpnService() {
     }
 
     private fun scheduleAutomaticRecoveryIfEnabled() {
+        if (preferenceHelper.pauseRecoveryOnBatterySaver && isPowerSaveMode()) {
+            LogObservable.getInstance().addLog("Automatic recovery paused (battery saver)")
+            return
+        }
         val plan = AutomaticRecoveryPlanner.plan(
             enabled = preferenceHelper.automaticRecovery,
             attemptsSoFar = preferenceHelper.recoveryAttempts,
@@ -568,6 +573,10 @@ class TorVpnService : VpnService() {
         notificationManager.notifyRecoveryScheduled()
         LogObservable.getInstance().addLog("Automatic recovery scheduled")
     }
+
+    private fun isPowerSaveMode(): Boolean = runCatching {
+        (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }.getOrDefault(false)
 
     /**
      * Opt-in: after a failed attempt, switch between the two built-in bridge transports so the

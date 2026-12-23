@@ -117,6 +117,21 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
         preferenceHelper.preferStealthTransports
     )
 
+    val pauseRecoveryOnBatterySaver: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.PAUSE_RECOVERY_ON_BATTERY_SAVER == changedKey) {
+                trySend(preferenceHelper.pauseRecoveryOnBatterySaver)
+            }
+        }
+        trySend(preferenceHelper.pauseRecoveryOnBatterySaver)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.pauseRecoveryOnBatterySaver
+    )
+
     val verboseLogs: StateFlow<Boolean> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
             if (PreferenceHelper.VERBOSE_LOGGING == changedKey) {
@@ -200,6 +215,12 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
     fun onPreferStealthTransportsChanged(compoundButton: CompoundButton, isChecked: Boolean) {
         if (compoundButton.isPressed) {
             preferenceHelper.preferStealthTransports = isChecked
+        }
+    }
+
+    fun onPauseRecoveryOnBatterySaverChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.pauseRecoveryOnBatterySaver = isChecked
         }
     }
 

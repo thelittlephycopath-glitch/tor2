@@ -258,6 +258,21 @@
                     android:onClick="@{handler::onLeakCheckClicked}" />
 
                 <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/pause_recovery_on_battery_saver"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/pause_recovery_on_battery_saver_description"
+                    app:checked="@{viewModel.pauseRecoveryOnBatterySaver}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/pause_recovery_on_battery_saver"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/panic"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

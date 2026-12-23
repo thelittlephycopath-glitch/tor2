@@ -72,6 +72,11 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
         binding.preferStealthTransports.setOnCheckedChangeListener(
             configureFragmentViewModel::onPreferStealthTransportsChanged
         )
+        binding.pauseRecoveryOnBatterySaver.isChecked =
+            configureFragmentViewModel.pauseRecoveryOnBatterySaver.value
+        binding.pauseRecoveryOnBatterySaver.setOnCheckedChangeListener(
+            configureFragmentViewModel::onPauseRecoveryOnBatterySaverChanged
+        )
         binding.verboseLogs.isChecked = configureFragmentViewModel.verboseLogs.value
         setCheckedChangeListener(binding)
 
