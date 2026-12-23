@@ -38,11 +38,12 @@ class DiagnosticsEnvelopeTest {
     @Test
     fun tamperedOrMalformedEnvelopesFailClosed() {
         val sealed = DiagnosticsEnvelope.seal(summary, "pass".toCharArray())
-        val tampered = sealed.dropLast(4) + "AAAA"
+        val tampered = sealed.dropLast(4) + "ffff"
         assertNull(DiagnosticsEnvelope.open(tampered, "pass".toCharArray()))
         assertNull(DiagnosticsEnvelope.open("", "pass".toCharArray()))
         assertNull(DiagnosticsEnvelope.open("GTORDX1:x:y", "pass".toCharArray()))
-        assertNull(DiagnosticsEnvelope.open("OTHER:AAAA:BBBB:CCCC", "pass".toCharArray()))
+        assertNull(DiagnosticsEnvelope.open("OTHER:00:11:22", "pass".toCharArray()))
+        assertNull(DiagnosticsEnvelope.open("GTORDX1:zz:00:11", "pass".toCharArray()))
     }
 
     @Test
@@ -54,6 +55,6 @@ class DiagnosticsEnvelopeTest {
             rejected = true
         }
         assertTrue(rejected)
-        assertNull(DiagnosticsEnvelope.open("GTORDX1:AAAA:BBBB:CCCC", CharArray(0)))
+        assertNull(DiagnosticsEnvelope.open("GTORDX1:00:11:22", CharArray(0)))
     }
 }
