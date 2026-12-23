@@ -5,8 +5,8 @@
 //! present or correct. Every entry point validates inputs, catches panics, and returns null
 //! instead of unwinding across the FFI boundary.
 
-use jni::objects::{JObject, JObjectArray, JString};
-use jni::sys::jobjectArray;
+use jni::objects::{JByteArray, JObject, JObjectArray, JString};
+use jni::sys::{jbyteArray, jobjectArray};
 use jni::JNIEnv;
 
 /// Rotates the first manual bridge line to the end, preserving every line.
@@ -48,4 +48,35 @@ fn rotate(env: &mut JNIEnv, lines: &JObjectArray) -> jni::errors::Result<jobject
         env.set_object_array_element(&output, index as i32, element)?;
     }
     Ok(output.into_raw())
+}
+
+/// Builds an ICMP echo reply for a raw IPv4 packet.
+///
+/// Returns null for null input, malformed/non-echo packets, JNI errors, or any panic; the
+/// caller then uses the Kotlin implementation.
+#[no_mangle]
+pub extern "system" fn Java_org_torproject_vpn_security_GtorNative_nativeBuildEchoReply(
+    mut env: JNIEnv,
+    _class: JObject,
+    packet: JByteArray,
+) -> jbyteArray {
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        build_echo_reply(&mut env, &packet)
+    }));
+    match outcome {
+        Ok(Ok(array)) => array,
+        _ => std::ptr::null_mut(),
+    }
+}
+
+fn build_echo_reply(env: &mut JNIEnv, packet: &JByteArray) -> jni::errors::Result<jbyteArray> {
+    if packet.is_null() {
+        return Ok(std::ptr::null_mut());
+    }
+    let bytes = env.convert_byte_array(packet)?;
+    let Some(reply) = gtor_core::overlay::build_echo_reply(&bytes) else {
+        return Ok(std::ptr::null_mut());
+    };
+    let out = env.byte_array_from_slice(&reply)?;
+    Ok(out.into_raw())
 }
