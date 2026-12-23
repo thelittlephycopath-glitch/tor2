@@ -77,6 +77,11 @@ class ConfigureFragment : Fragment(R.layout.fragment_configure), ClickHandler {
         binding.pauseRecoveryOnBatterySaver.setOnCheckedChangeListener(
             configureFragmentViewModel::onPauseRecoveryOnBatterySaverChanged
         )
+        binding.clearLogOnVpnStop.isChecked =
+            configureFragmentViewModel.clearLogOnVpnStop.value
+        binding.clearLogOnVpnStop.setOnCheckedChangeListener(
+            configureFragmentViewModel::onClearLogOnVpnStopChanged
+        )
         binding.verboseLogs.isChecked = configureFragmentViewModel.verboseLogs.value
         setCheckedChangeListener(binding)
 

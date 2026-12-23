@@ -3,39 +3,26 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group android:translateX="0" android:translateY="1">
-        <!-- Compact hood silhouette -->
-        <path
-            android:fillColor="#171326"
-            android:pathData="M54,10 C38,17 25,31 22,48 L17,63 L28,58 L24,75 L40,68 L54,82 L68,68 L84,75 L80,58 L91,63 L86,48 C83,31 70,17 54,10 Z"/>
-        <!-- Violet hood edge -->
-        <path
-            android:fillColor="#00000000"
-            android:strokeColor="#8B35FF"
-            android:strokeWidth="2.5"
-            android:strokeLineJoin="round"
-            android:pathData="M54,13 C39,20 29,33 26,48 L23,57 L31,54 L29,68 L41,63 L54,75 L67,63 L79,68 L77,54 L85,57 L82,48 C79,33 69,20 54,13 Z"/>
-        <!-- White, simplified mask -->
-        <path
-            android:fillColor="#F5F3FF"
-            android:pathData="M35,40 L49,37 L54,41 L59,37 L73,40 L69,57 L54,66 L39,57 Z"/>
-        <!-- Eye cutouts -->
-        <path
-            android:fillColor="#6F18FF"
-            android:pathData="M37,44 L49,46 L44,50 Z"/>
-        <path
-            android:fillColor="#6F18FF"
-            android:pathData="M71,44 L59,46 L64,50 Z"/>
-        <!-- Angular G-like crest below the mask -->
-        <path
-            android:fillColor="#F5F3FF"
-            android:pathData="M35,68 L54,79 L74,68 L70,78 L54,89 L38,80 Z"/>
-        <path
-            android:fillColor="#6F18FF"
-            android:pathData="M54,73 L65,79 L58,79 L58,84 L51,84 L51,78 L43,78 Z"/>
-        <!-- Small crown accent -->
-        <path
-            android:fillColor="#9A52FF"
-            android:pathData="M43,16 L47,8 L54,14 L61,8 L65,16 L54,20 Z"/>
-    </group>
+    <!-- Onion mark: bulb, three nested rings, and a leaf. All inside the 66dp safe zone. -->
+    <path
+        android:fillColor="#1E1330"
+        android:pathData="M54,31 C67.25,31 78,43.54 78,59 C78,74.46 67.25,87 54,87 C40.75,87 30,74.46 30,59 C30,43.54 40.75,31 54,31 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#8B35FF"
+        android:strokeWidth="3"
+        android:pathData="M54,34.9 C65.38,34.9 74.6,45.59 74.6,59 C74.6,72.41 65.38,83.1 54,83.1 C42.62,83.1 33.4,72.41 33.4,59 C33.4,45.59 42.62,34.9 54,34.9 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#A96BFF"
+        android:strokeWidth="2.8"
+        android:pathData="M54,42.2 C61.95,42.2 68.4,49.72 68.4,59 C68.4,68.28 61.95,75.8 54,75.8 C46.05,75.8 39.6,68.28 39.6,59 C39.6,49.72 46.05,42.2 54,42.2 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#C79BFF"
+        android:strokeWidth="2.6"
+        android:pathData="M54,49.5 C58.51,49.5 62.2,53.72 62.2,59 C62.2,64.28 58.51,68.5 54,68.5 C49.49,68.5 45.8,64.28 45.8,59 C45.8,53.72 49.49,49.5 54,49.5 Z" />
+    <path
+        android:fillColor="#B47CFF"
+        android:pathData="M54,31 C50,22 45,15 38,11 C48,10 56,17 58,29 Z" />
 </vector>

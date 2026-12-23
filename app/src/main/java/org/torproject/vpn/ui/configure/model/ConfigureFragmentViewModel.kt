@@ -132,6 +132,21 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
         preferenceHelper.pauseRecoveryOnBatterySaver
     )
 
+    val clearLogOnVpnStop: StateFlow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
+            if (PreferenceHelper.CLEAR_LOG_ON_VPN_STOP == changedKey) {
+                trySend(preferenceHelper.clearLogOnVpnStop)
+            }
+        }
+        trySend(preferenceHelper.clearLogOnVpnStop)
+        preferenceHelper.registerListener(listener)
+        awaitClose { preferenceHelper.unregisterListener(listener) }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Lazily,
+        preferenceHelper.clearLogOnVpnStop
+    )
+
     val verboseLogs: StateFlow<Boolean> = callbackFlow {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, changedKey ->
             if (PreferenceHelper.VERBOSE_LOGGING == changedKey) {

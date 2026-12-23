@@ -67,6 +67,7 @@ import org.torproject.vpn.autonomy.Transport
 import org.torproject.vpn.features.FeaturePreferenceValues
 import org.torproject.vpn.features.FeaturePreferences
 import org.torproject.vpn.features.HealthState
+import org.torproject.vpn.features.PrivacyShield
 import org.torproject.vpn.ui.approuting.data.AppManager
 import org.torproject.vpn.utils.Country
 import org.torproject.vpn.utils.PreferenceHelper
@@ -308,6 +309,7 @@ class TorVpnService : VpnService() {
         timer?.cancel()
         timer = null
         VpnStatusObservable.reset()
+        PrivacyShield.onVpnStopped(this, preferenceHelper.clearLogOnVpnStop)
         try {
             OnionMasq.unbindVPNService()
         } catch (e: IllegalArgumentException) {

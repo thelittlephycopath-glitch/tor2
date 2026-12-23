@@ -48,7 +48,7 @@
                     android:paddingVertical="@dimen/compact_padding"
                     android:text="@string/general" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/apps"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -58,7 +58,7 @@
                     android:background="@drawable/bg_config_item_square"
                     android:onClick="@{handler::onAppsClicked}" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/app_icon"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -76,7 +76,7 @@
                     android:paddingVertical="@dimen/compact_padding"
                     android:text="@string/connection" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/quickstart"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -91,7 +91,7 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/bridges"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -101,7 +101,7 @@
                     android:background="@drawable/bg_config_item_square"
                     android:onClick="@{handler::onBridgeSettingsClicked}" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/exit_location"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -112,7 +112,7 @@
                     android:enabled="@{viewModel.exitNodeSelectionEnabled}"
                     android:onClick="@{handler::onExitLocationClicked}" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/prefer_stealth_transports"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -135,7 +135,7 @@
                     android:paddingVertical="@dimen/compact_padding"
                     android:text="@string/recovery_section" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/automatic_recovery"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -150,7 +150,7 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/automatic_bridge_failover"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -165,7 +165,7 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/pause_recovery_on_battery_saver"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -188,7 +188,7 @@
                     android:paddingVertical="@dimen/compact_padding"
                     android:text="@string/privacy_section" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/isolate_per_app"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -203,7 +203,7 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/isolate_per_request"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -218,7 +218,22 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
+                    android:id="@+id/clear_log_on_vpn_stop"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    app:hideDrawable="true"
+                    app:hideSwitch="false"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:secondaryText="@string/clear_log_on_vpn_stop_description"
+                    app:checked="@{viewModel.clearLogOnVpnStop}"
+                    android:background="@drawable/bg_config_item_square"
+                    app:text="@string/clear_log_on_vpn_stop"
+                    app:singleLineTile="false"
+                    app:subTitleMaxLines="4"/>
+
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/leak_check"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -228,7 +243,7 @@
                     android:background="@drawable/bg_config_item_square"
                     android:onClick="@{handler::onLeakCheckClicked}" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/panic"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -256,7 +271,7 @@
                     android:background="@drawable/bg_config_item_square"
                     android:onClick="@{handler::onTorLogsClicked}" />
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/verbose_logs"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -271,7 +286,7 @@
                     app:singleLineTile="false"
                     app:subTitleMaxLines="4"/>
 
-<androidx.constraintlayout.widget.ConstraintLayout
+                <androidx.constraintlayout.widget.ConstraintLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content">
                     <org.torproject.vpn.ui.base.view.IconTextEntryView
@@ -298,7 +313,7 @@
                         app:layout_constraintEnd_toEndOf="parent"/>
                 </androidx.constraintlayout.widget.ConstraintLayout>
 
-<org.torproject.vpn.ui.base.view.IconTextEntryView
+                <org.torproject.vpn.ui.base.view.IconTextEntryView
                     android:id="@+id/overlay_lab"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
