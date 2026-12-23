@@ -9,3 +9,5 @@ package org.torproject.vpn.security
  * name is pinned by [JvmName] because the native symbol embeds it.
  */
 internal external fun nativeRotateBridgeLines(lines: Array<String>): Array<String>?
+
+internal external fun nativeBuildEchoReply(packet: ByteArray): ByteArray?
