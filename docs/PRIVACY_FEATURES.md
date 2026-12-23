@@ -98,8 +98,16 @@ is not wired to block traffic, and it will not be wired until the backend expose
 that can be reviewed and tested. It also cannot "block everything": blocklists always have
 false positives and false negatives, and blocking is only as good as the list you load.
 
-Local experiment (release build, this host): parsing 100,000 synthetic rules took
-~29 ms; 1,000,000 lookups against that list took ~205 ms (~4.9M lookups/s).
+Local experiments (release build, this host):
+
+- Parsing 100,000 synthetic rules: ~30 ms.
+- 1,000,000 lookups against that list: ~151 ms median (~6.6M lookups/s) in a paired,
+  interleaved 12-round comparison.
+- A reversed-label trie variant was implemented and measured ~20% slower (190 ms median),
+  so the flat suffix map is kept.
+
+It cannot remove ads that an app stitches into its own content stream (for example
+embedded YouTube ads served from the same domains as the video).
 
 ## Non-goals
 

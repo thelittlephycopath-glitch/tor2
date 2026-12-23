@@ -14,6 +14,16 @@
 //!
 //! Everything else (regex rules, cosmetic filters, path rules) is rejected rather than
 //! half-supported. The list is bounded by [`MAX_RULES`].
+//!
+//! Structure: rules live in one flat map keyed by the full domain, and a lookup checks the host
+//! plus each parent suffix. A reversed-label trie was implemented and measured ~20% slower on
+//! this host (paired, interleaved 12-round medians: 151 ms vs 190 ms per 1M lookups), so the
+//! flat map stays.
+//!
+//! It cannot remove ads that an application stitches into its own content stream (for example
+//! embedded YouTube ads served from the same domains as the video). Domain blocking only
+//! removes requests to listed ad/tracker hosts, and a VPN must have a DNS or routing hook to
+//! apply it at all.
 
 use std::collections::HashMap;
 
@@ -106,12 +116,25 @@ impl Blocklist {
     /// A rule anchored at a domain also covers that domain itself, like ABP `||domain^`.
     /// Exceptions always win over block rules.
     pub fn decide(&self, host: &str) -> BlockDecision {
+        if is_normalized_host(host) {
+            return self.decide_normalized(host);
+        }
         let Some(host) = normalize_host(host) else {
             return BlockDecision::NotListed;
         };
+        self.decide_normalized(&host)
+    }
+
+    /// Decides a host that is already normalized (lowercase, no trailing dot, valid labels).
+    ///
+    /// This path allocates nothing; invalid preconditions simply match no rule.
+    pub fn decide_normalized(&self, host: &str) -> BlockDecision {
+        if host.is_empty() {
+            return BlockDecision::NotListed;
+        }
         let mut blocked = false;
         let mut excepted = false;
-        let mut candidate: &str = &host;
+        let mut candidate: &str = host;
         loop {
             if let Some(flags) = self.rules.get(candidate) {
                 if candidate == host {
@@ -135,6 +158,24 @@ impl Blocklist {
             BlockDecision::NotListed
         }
     }
+}
+
+/// True when `host` is already in the normalized form accepted by [`normalize_host`].
+fn is_normalized_host(host: &str) -> bool {
+    if host.is_empty() || host.len() > MAX_HOST_LEN {
+        return false;
+    }
+    if host.starts_with('.') || host.ends_with('.') {
+        return false;
+    }
+    if !host.bytes().all(|b| {
+        b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-' || b == b'_'
+    }) {
+        return false;
+    }
+    !host
+        .split('.')
+        .any(|label| label.is_empty() || label.len() > 63)
 }
 
 /// Normalizes a host to lowercase without a trailing dot, or returns None when invalid.
