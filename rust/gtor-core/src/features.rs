@@ -219,14 +219,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stealth_profiles_have_non_empty_orders() {
+    fn stealth_profiles_are_permutations_of_every_transport() {
+        let all = [
+            TransportKind::Direct,
+            TransportKind::Snowflake,
+            TransportKind::Obfs4,
+            TransportKind::WebTunnel,
+        ];
         for p in [
             StealthProfile::Auto,
             StealthProfile::MaxStealth,
             StealthProfile::Stable,
         ] {
-            assert!(!p.transport_order().is_empty());
+            let order = p.transport_order();
+            assert_eq!(order.len(), all.len());
+            for transport in all {
+                assert_eq!(order.iter().filter(|t| **t == transport).count(), 1);
+            }
         }
+        assert_eq!(
+            StealthProfile::MaxStealth.transport_order()[0],
+            TransportKind::WebTunnel
+        );
     }
 
     #[test]
