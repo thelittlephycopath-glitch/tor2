@@ -12,13 +12,18 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView.AdapterDataObserver
 import com.google.android.material.snackbar.Snackbar
 import org.torproject.onionmasq.logging.LogObservable
+import org.torproject.vpn.BuildConfig
 import org.torproject.vpn.R
 import org.torproject.vpn.databinding.FragmentLoggingBinding
+import org.torproject.vpn.features.DiagnosticsSummary
+import org.torproject.vpn.features.FeaturePreferenceValues
+import org.torproject.vpn.features.FeaturePreferences
 import org.torproject.vpn.ui.logging.data.LoggingListAdapter
 import org.torproject.vpn.utils.PreferenceHelper
 import org.torproject.vpn.utils.SensitiveClipboard
 import org.torproject.vpn.utils.applyInsetsToViewPadding
 import org.torproject.vpn.utils.setStatusBarColor
+import org.torproject.vpn.vpn.VpnStatusObservable
 
 class LoggingFragment : Fragment(R.layout.fragment_logging) {
 
@@ -72,6 +77,35 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
+                    return@setOnMenuItemClickListener true
+                }
+                R.id.copy_diagnostics -> {
+                    val preferences = PreferenceHelper(requireContext())
+                    val featurePreferences = FeaturePreferences(
+                        FeaturePreferenceValues(
+                            isolatePerApp = preferences.isolatePerApp,
+                            isolatePerRequest = preferences.isolatePerRequest,
+                            preferStealthTransports = preferences.preferStealthTransports
+                        )
+                    )
+                    val health = VpnStatusObservable.health.value
+                    val summary = DiagnosticsSummary(
+                        appVersion = BuildConfig.VERSION_NAME,
+                        state = health.state,
+                        isolation = featurePreferences.isolationScope,
+                        profile = featurePreferences.stealthProfile,
+                        lastErrorClass = health.lastErrorClass
+                    )
+                    SensitiveClipboard.copy(
+                        requireContext(),
+                        getString(R.string.app_name),
+                        summary.toRedactedJson()
+                    )
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.copied_clipboard),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     return@setOnMenuItemClickListener true
                 }
                 else -> return@setOnMenuItemClickListener false
