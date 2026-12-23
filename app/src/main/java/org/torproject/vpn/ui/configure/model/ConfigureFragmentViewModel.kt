@@ -239,6 +239,12 @@ class ConfigureFragmentViewModel(application: Application) : AndroidViewModel(ap
         }
     }
 
+    fun onClearLogOnVpnStopChanged(compoundButton: CompoundButton, isChecked: Boolean) {
+        if (compoundButton.isPressed) {
+            preferenceHelper.clearLogOnVpnStop = isChecked
+        }
+    }
+
     private val allProtectedLabel = application.getString(R.string.apps_description_all_protected)
     val appProtectionLabel = appManager.globalRouting.map { routing ->
         application.getString(routing.localizedTitle)
