@@ -1,8 +1,11 @@
 package org.torproject.vpn.ui.logging
 
+import android.app.AlertDialog
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
+import android.widget.EditText
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,6 +18,7 @@ import org.torproject.onionmasq.logging.LogObservable
 import org.torproject.vpn.BuildConfig
 import org.torproject.vpn.R
 import org.torproject.vpn.databinding.FragmentLoggingBinding
+import org.torproject.vpn.features.DiagnosticsEnvelope
 import org.torproject.vpn.features.DiagnosticsSummary
 import org.torproject.vpn.features.FeaturePreferenceValues
 import org.torproject.vpn.features.FeaturePreferences
@@ -80,32 +84,20 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
                     return@setOnMenuItemClickListener true
                 }
                 R.id.copy_diagnostics -> {
-                    val preferences = PreferenceHelper(requireContext())
-                    val featurePreferences = FeaturePreferences(
-                        FeaturePreferenceValues(
-                            isolatePerApp = preferences.isolatePerApp,
-                            isolatePerRequest = preferences.isolatePerRequest,
-                            preferStealthTransports = preferences.preferStealthTransports
-                        )
-                    )
-                    val health = VpnStatusObservable.health.value
-                    val summary = DiagnosticsSummary(
-                        appVersion = BuildConfig.VERSION_NAME,
-                        state = health.state,
-                        isolation = featurePreferences.isolationScope,
-                        profile = featurePreferences.stealthProfile,
-                        lastErrorClass = health.lastErrorClass
-                    )
                     SensitiveClipboard.copy(
                         requireContext(),
                         getString(R.string.app_name),
-                        summary.toRedactedJson()
+                        buildDiagnosticsSummary().toRedactedJson()
                     )
                     Snackbar.make(
                         binding.root,
                         getString(R.string.copied_clipboard),
                         Toast.LENGTH_SHORT
                     ).show()
+                    return@setOnMenuItemClickListener true
+                }
+                R.id.copy_diagnostics_encrypted -> {
+                    promptForEncryptedDiagnostics()
                     return@setOnMenuItemClickListener true
                 }
                 else -> return@setOnMenuItemClickListener false
@@ -118,5 +110,52 @@ class LoggingFragment : Fragment(R.layout.fragment_logging) {
             right = true,
             bottom = false
         )
+    }
+
+    private fun buildDiagnosticsSummary(): DiagnosticsSummary {
+        val preferences = PreferenceHelper(requireContext())
+        val featurePreferences = FeaturePreferences(
+            FeaturePreferenceValues(
+                isolatePerApp = preferences.isolatePerApp,
+                isolatePerRequest = preferences.isolatePerRequest,
+                preferStealthTransports = preferences.preferStealthTransports
+            )
+        )
+        val health = VpnStatusObservable.health.value
+        return DiagnosticsSummary(
+            appVersion = BuildConfig.VERSION_NAME,
+            state = health.state,
+            isolation = featurePreferences.isolationScope,
+            profile = featurePreferences.stealthProfile,
+            lastErrorClass = health.lastErrorClass
+        )
+    }
+
+    private fun promptForEncryptedDiagnostics() {
+        val input = EditText(requireContext()).apply {
+            hint = getString(R.string.diagnostics_passphrase_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.diagnostics_passphrase_title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val passphrase = input.text?.toString().orEmpty()
+                if (passphrase.isEmpty()) {
+                    return@setPositiveButton
+                }
+                val sealed = DiagnosticsEnvelope.seal(
+                    buildDiagnosticsSummary().toRedactedJson(),
+                    passphrase.toCharArray()
+                )
+                SensitiveClipboard.copy(requireContext(), getString(R.string.app_name), sealed)
+                Snackbar.make(
+                    binding.root,
+                    getString(R.string.copied_clipboard),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 }

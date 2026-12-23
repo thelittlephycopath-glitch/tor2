@@ -78,6 +78,9 @@
     <string name="panic_confirm">Stop now</string>
     <string name="panic_done">VPN stopped and logs cleared</string>
     <string name="action_copy_diagnostics">Copy redacted diagnostics</string>
+    <string name="action_copy_diagnostics_encrypted">Copy encrypted diagnostics</string>
+    <string name="diagnostics_passphrase_title">Passphrase</string>
+    <string name="diagnostics_passphrase_hint">Passphrase for the encrypted diagnostics</string>
     <string name="pause_recovery_on_battery_saver">Pause retries in battery saver</string>
     <string name="pause_recovery_on_battery_saver_description">Do not schedule automatic recovery while Android battery saver is on. The VPN still stops on failure.</string>
     <string name="leak_check">Leak check (diagnostic)</string>

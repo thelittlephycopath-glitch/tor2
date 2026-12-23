@@ -14,4 +14,10 @@
         android:title="@string/action_copy_diagnostics"
         app:showAsAction="never" />
 
+    <item
+        android:id="@+id/copy_diagnostics_encrypted"
+        android:icon="@drawable/ic_copy_simple"
+        android:title="@string/action_copy_diagnostics_encrypted"
+        app:showAsAction="never" />
+
 </menu>
