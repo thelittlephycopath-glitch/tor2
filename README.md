@@ -68,23 +68,14 @@ If you get this error: `adb: failed to install tor-vpn-debug.apk: Failure [INSTA
 $ adb uninstall org.torproject.vpn
 ```
 
-# Build and run a debug version
-If you are only wanting to install the CI built apk, you do not need to follow this step, simply follow the process detailed above instead. This step is only if you wish to build the app locally, independent of the CI build.
+# Build the app locally
+The supported local path is the reproducible build script, which fetches the pinned dependencies (including Onionmasq) and produces the release APK under `build/`:
 
-To build the app the Android SDK is required and the command line tool ADB is recommended.
+```
+./scripts/reproducible_build.sh
+```
 
-For now the build and installation steps are as easy as:
-1. Get the repository:
-```
-    git clone https://github.com/thelittlephycopath-glitch/tor2.git
-    cd tor2
-```
-2. create a [personal access token](https://docs.gitlab.com/ee/security/token_overview.html#personal-access-tokens) with the permission `read_api`
-3. configure access to AndroidOnionmasq with one of:
-   * a. use gitlab ci prebuilt: add the line `gitLabPrivateToken=<YOUR_PRIVATE_ACCESS_TOKEN>` to your `local.properties` file in your projects root directory. (Replace <YOUR_PRIVATE_ACCESS_TOKEN> ;))
-   * b. use local build: run `./gradlew :onionmasq:publishLibraryDebugPublicationToMavenLocal` in your local copy of onionmasq/android/OnionmasqAndroid to publish to your local maven repo, default `~/.m2/repository`
-4. Build the app: `./gradlew assembleUniversalDebug`
-5. Install it on your phone: `adb -d install -t app/build/outputs/apk/debug/app-universal-debug.apk`
+See [Reproducible builds](#reproducible-builds) for details. The CI build and the script share the same Gradle tasks.
 
 Have fun!
 
