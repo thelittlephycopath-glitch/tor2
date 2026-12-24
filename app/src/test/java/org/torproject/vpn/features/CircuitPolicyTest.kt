@@ -26,4 +26,18 @@ class CircuitPolicyTest {
         assertEquals(CircuitPolicy.Refresh, selection.policy)
         assertTrue(selection.force)
     }
+
+    @Test
+    fun featurePreferencesDefaultCircuitPolicyIsReuse() {
+        val prefs = FeaturePreferences(FeaturePreferenceValues())
+        assertEquals(CircuitPolicy.Reuse, prefs.circuitPolicy.policy)
+    }
+
+    @Test
+    fun featurePreferencesHonorsAnExplicitCircuitPolicy() {
+        val selection = CircuitPolicySelection(CircuitPolicy.NewCircuit, true)
+        val prefs = FeaturePreferences(FeaturePreferenceValues(circuitPolicy = selection))
+        assertEquals(CircuitPolicy.NewCircuit, prefs.circuitPolicy.policy)
+        assertTrue(prefs.circuitPolicy.force)
+    }
 }

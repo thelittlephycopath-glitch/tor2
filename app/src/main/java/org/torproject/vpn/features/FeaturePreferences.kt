@@ -9,7 +9,8 @@ package org.torproject.vpn.features
 data class FeaturePreferenceValues(
     val isolatePerApp: Boolean = false,
     val isolatePerRequest: Boolean = false,
-    val preferStealthTransports: Boolean = false
+    val preferStealthTransports: Boolean = false,
+    val circuitPolicy: CircuitPolicySelection? = null
 )
 
 /**
@@ -37,4 +38,8 @@ class FeaturePreferences(private val values: FeaturePreferenceValues) {
     /** Isolation bucket requested for one request of [appId]. */
     fun isolationKey(appId: String, requestClass: RequestClass): IsolationKey =
         IsolationKey.forRequest(isolationScope, appId, requestClass)
+
+    /** Circuit policy selection; defaults to Reuse when not set. */
+    val circuitPolicy: CircuitPolicySelection
+        get() = values.circuitPolicy ?: CircuitPolicySelection.defaultSelection()
 }
