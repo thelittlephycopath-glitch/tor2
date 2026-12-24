@@ -224,7 +224,7 @@ No verified APK is available. The current GitHub Actions runner-assignment failu
 ### P0 — Build and test truthfully
 1. Restore GitHub Actions runner assignment or use a separately verified build environment. The observed CI failure occurs before workflow steps run, so it cannot be explained as a Kotlin compilation failure.
 2. Run the complete Gradle unit-test suite and Android compilation; resolve all failures rather than treating manually compiled harness assertions as a substitute.
-3. Run lint, emulator smoke tests, and a signed-artifact verification only after the relevant build and test gates pass. APK work is currently paused.
+3. Run lint, emulator smoke tests, and a signed-artifact verification only after the relevant build and test gates pass. APK builds are manual dispatch only (`.github/workflows/build-apk.yml` with `run_apk_build=true`); releases are published when `publish_release=true` is also set.
 
 ### P1 — Finish the minimum safe VPN
 1. Verify Android lockdown/no-direct-fallback under startup, failure, stop, network switch, and reconnect.

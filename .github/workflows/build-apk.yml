@@ -1,17 +1,18 @@
 name: Build gtor APK
 
 on:
-  # APK work is intentionally deferred until the backend/security plan is complete.
-  # Run manually when explicitly resuming build verification.
+  # APK builds are manual dispatch only: set run_apk_build=true to build,
+  # and publish_release=true (with run_apk_build=true) to also publish
+  # the signed APKs as a GitHub Release.
   workflow_dispatch:
     inputs:
       run_apk_build:
-        description: Explicitly resume APK build verification (leave false while backend work continues)
+        description: Set true to build the staging APK
         required: true
         type: boolean
         default: false
       publish_release:
-        description: Publish signed APKs as a private GitHub Release
+        description: Also publish the signed APKs as a GitHub Release (with run_apk_build=true)
         required: true
         type: boolean
         default: false
