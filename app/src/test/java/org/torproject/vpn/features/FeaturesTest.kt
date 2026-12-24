@@ -49,6 +49,13 @@ class FeaturesTest {
         assertTrue(json.contains("\"last_error_class\":\"timeout\""))
         assertFalse(json.contains("1.2.3.4"))
         assertFalse(json.contains("bridge"))
+        // Pinned cross-language vector: gtor_core::features::DiagnosticsSummary emits this
+        // exact JSON string for the same summary.
+        assertEquals(
+            "{\"app_version\":\"1.0\",\"state\":\"ready\",\"isolation\":\"per_app\"," +
+                "\"profile\":\"auto\",\"last_error_class\":\"timeout\"}",
+            json
+        )
     }
 
     @Test
