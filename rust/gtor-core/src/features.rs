@@ -16,6 +16,17 @@ pub enum StealthProfile {
     Stable,
 }
 
+impl StealthProfile {
+    /// Lowercase wire label matching Kotlin `StealthProfile.name.lowercase()`.
+    pub fn label(self) -> &'static str {
+        match self {
+            StealthProfile::Auto => "auto",
+            StealthProfile::MaxStealth => "max_stealth",
+            StealthProfile::Stable => "stable",
+        }
+    }
+}
+
 /// Preferred transport order for a profile. Actual availability is enforced by the caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransportKind {
@@ -88,6 +99,31 @@ pub enum HealthState {
     Degraded,
     Recovering,
     Blocked,
+}
+
+impl HealthState {
+    /// Lowercase wire label matching Kotlin `HealthState.name.lowercase()`.
+    pub fn label(self) -> &'static str {
+        match self {
+            HealthState::Idle => "idle",
+            HealthState::Starting => "starting",
+            HealthState::Bootstrapping => "bootstrapping",
+            HealthState::Ready => "ready",
+            HealthState::Degraded => "degraded",
+            HealthState::Recovering => "recovering",
+            HealthState::Blocked => "blocked",
+        }
+    }
+}
+
+/// Lowercase wire label for an isolation scope, matching Kotlin
+/// `IsolationScope.name.lowercase()`.
+pub fn isolation_scope_label(scope: crate::isolation::IsolationScope) -> &'static str {
+    match scope {
+        crate::isolation::IsolationScope::Shared => "shared",
+        crate::isolation::IsolationScope::PerApp => "per_app",
+        crate::isolation::IsolationScope::PerAppRequestClass => "per_app_request_class",
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,7 +211,7 @@ pub fn decide_recovery_v2(attempt: u32, max_attempts: u32, can_rotate: bool) -> 
 pub struct DiagnosticsSummary {
     pub app_version: String,
     pub state: HealthState,
-    pub isolation: IsolationPreference,
+    pub isolation: crate::isolation::IsolationScope,
     pub profile: StealthProfile,
     pub last_error_class: Option<String>,
 }
@@ -188,11 +224,11 @@ impl DiagnosticsSummary {
             None => "null".to_string(),
         };
         format!(
-            "{{\"app_version\":\"{}\",\"state\":\"{:?}\",\"isolation\":\"{}\",\"profile\":\"{:?}\",\"last_error_class\":{}}}",
+            "{{\"app_version\":\"{}\",\"state\":\"{}\",\"isolation\":\"{}\",\"profile\":\"{}\",\"last_error_class\":{}}}",
             escape_json(&self.app_version),
-            self.state,
-            self.isolation.label(),
-            self.profile,
+            self.state.label(),
+            isolation_scope_label(self.isolation),
+            self.profile.label(),
             err
         )
     }
@@ -284,13 +320,34 @@ mod tests {
         let s = DiagnosticsSummary {
             app_version: "1.0".into(),
             state: HealthState::Ready,
-            isolation: IsolationPreference::PerApp,
+            isolation: crate::isolation::IsolationScope::PerApp,
             profile: StealthProfile::Auto,
             last_error_class: Some("timeout".into()),
         };
         let j = s.to_redacted_json();
         assert!(j.contains("\"last_error_class\":\"timeout\""));
         assert!(!j.contains("1.2.3.4"));
+        // Pinned cross-language vector: DiagnosticsSummaryTest in Kotlin serializes the same
+        // summary to this exact JSON string.
+        assert_eq!(
+            j,
+            "{\"app_version\":\"1.0\",\"state\":\"ready\",\"isolation\":\"per_app\",\"profile\":\"auto\",\"last_error_class\":\"timeout\"}"
+        );
+    }
+
+    #[test]
+    fn diagnostics_json_uses_lowercase_wire_labels() {
+        let s = DiagnosticsSummary {
+            app_version: "2.0".into(),
+            state: HealthState::Recovering,
+            isolation: crate::isolation::IsolationScope::PerAppRequestClass,
+            profile: StealthProfile::MaxStealth,
+            last_error_class: None,
+        };
+        assert_eq!(
+            s.to_redacted_json(),
+            "{\"app_version\":\"2.0\",\"state\":\"recovering\",\"isolation\":\"per_app_request_class\",\"profile\":\"max_stealth\",\"last_error_class\":null}"
+        );
     }
 
     #[test]

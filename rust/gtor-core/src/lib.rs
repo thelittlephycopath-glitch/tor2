@@ -13,8 +13,10 @@
 pub mod autonomy;
 pub mod blocklist;
 pub mod cover_traffic;
+pub mod event_journal;
 pub mod features;
 pub mod isolation;
 pub mod leak;
+pub mod network_trust;
 pub mod overlay;
 pub mod recovery;

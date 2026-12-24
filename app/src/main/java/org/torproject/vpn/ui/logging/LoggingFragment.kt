@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
+import android.view.WindowManager
 import android.widget.EditText
 import android.widget.Toast
 import androidx.core.view.ViewCompat
@@ -32,6 +33,18 @@ import org.torproject.vpn.vpn.VpnStatusObservable
 class LoggingFragment : Fragment(R.layout.fragment_logging) {
 
     private var logObservable = LogObservable.getInstance()
+
+    override fun onStart() {
+        super.onStart()
+        // Keep session log content out of screenshots and the recent-apps preview while this
+        // screen is visible. The flag is cleared when the fragment view is torn down.
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onDestroyView() {
+        activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        super.onDestroyView()
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)

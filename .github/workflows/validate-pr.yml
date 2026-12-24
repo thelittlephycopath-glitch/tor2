@@ -39,6 +39,32 @@ jobs:
           timeout 60s docker system prune --all --force || echo "Docker prune timed out or failed; continuing."
           df -h /
 
+      - name: Restore Gradle cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tor2-gradle
+          key: ${{ runner.os }}-gradle-v1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Restore Cargo dependency cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/tor2-cargo/registry
+            ${{ runner.temp }}/tor2-cargo/git
+          key: ${{ runner.os }}-cargo-v1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Restore Maven cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/tor2-maven/repository
+          key: ${{ runner.os }}-maven-v1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-maven-
+
       - name: Build pinned Android/Rust toolchain
         shell: bash
         run: docker build --pull --file Containerfile --tag tor2-android-builder .
