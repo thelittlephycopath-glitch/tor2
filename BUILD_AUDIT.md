@@ -4,6 +4,11 @@ Audit date: 2026-10-21
 Repository: https://github.com/thelittlephycopath-glitch/tor2
 Upstream: https://gitlab.torproject.org/tpo/applications/vpn
 
+## Current status (2026-12-24)
+
+- The APK delivery workflow is manual dispatch only: run `.github/workflows/build-apk.yml` with `run_apk_build=true`; release publication additionally requires `publish_release=true`.
+- Published releases include `gtor-build-261` through `gtor-build-264`; each contains the arm64 release APK plus `SHA256SUMS` and `BUILD-METADATA.txt`.
+
 ## Confirmed issues fixed in this workspace
 
 1. **Malformed Containerfile package-install chain.** The mkdir line lacked an `&&`, so apt-get clean could be interpreted as extra mkdir arguments. The chain is now explicit and apt metadata is cleaned.
