@@ -18,6 +18,7 @@ pub mod features;
 pub mod isolation;
 pub mod leak;
 pub mod network_trust;
+pub mod openvpn;
 pub mod overlay;
 pub mod protocol;
 pub mod recovery;
