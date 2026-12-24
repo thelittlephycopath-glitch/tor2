@@ -53,4 +53,28 @@ class BridgeTransportSelectorTest {
     fun returnsNullWhenNothingIsEligible() {
         assertNull(BridgeTransportSelector.next(Transport.SNOWFLAKE, emptyList()))
     }
+
+    @Test
+    fun pinnedToRustCoreSelectorVectors() {
+        // Pinned cross-language vectors: gtor_core::autonomy::select_next_transport uses the
+        // same best-first order and skips the failed transport, known-blocked transports,
+        // and transports outside the available set.
+        val ranked = listOf(
+            candidate(Transport.SNOWFLAKE, successRate = 0.9),
+            candidate(Transport.OBFS4, successRate = 0.5, blocked = true),
+            candidate(Transport.WEBTUNNEL, successRate = 1.0)
+        )
+        // OBFS4 is known blocked and WEBTUNNEL is outside the built-in availability.
+        assertNull(BridgeTransportSelector.next(Transport.SNOWFLAKE, ranked))
+        // With WEBTUNNEL available, the first eligible transport is WEBTUNNEL
+        // (SNOWFLAKE is the current transport and OBFS4 is known blocked).
+        assertEquals(
+            Transport.WEBTUNNEL,
+            BridgeTransportSelector.next(
+                Transport.SNOWFLAKE,
+                ranked,
+                setOf(Transport.SNOWFLAKE, Transport.OBFS4, Transport.WEBTUNNEL)
+            )
+        )
+    }
 }
