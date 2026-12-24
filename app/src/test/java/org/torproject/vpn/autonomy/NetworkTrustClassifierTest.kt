@@ -135,6 +135,37 @@ class NetworkTrustClassifierTest {
         }
     }
 
+    @Test
+    fun pinnedToRustCoreClassifierVectors() {
+        // Pinned cross-language vectors: gtor_core::network_trust uses the same inputs and
+        // expected outcomes.
+        assertEquals(
+            NetworkTrust.PUBLIC,
+            classify(
+                evidence(
+                    internetValidated = true,
+                    explicitlyTrustedByUser = true,
+                    knownPublicNetwork = true
+                )
+            )
+        )
+        assertEquals(
+            NetworkTrust.HOSTILE,
+            classify(
+                evidence(
+                    internetValidated = true,
+                    explicitlyTrustedByUser = true,
+                    captivePortalDetected = true,
+                    tlsInterceptionSuspected = true
+                )
+            )
+        )
+        assertEquals(
+            NetworkTrust.TRUSTED,
+            classify(evidence(internetValidated = true, explicitlyTrustedByUser = true))
+        )
+    }
+
     private fun classify(evidence: NetworkTrustEvidence): NetworkTrust =
         classifier.classify(evidence, now)
 
