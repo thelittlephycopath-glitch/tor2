@@ -4,6 +4,11 @@ Last updated: 2026-10-28
 Working branch: `dangerous-experiment`  
 Integration rule: preserve core navigation and connection behavior; visual refinements are now authorized by the user and must remain black-and-white. Do not merge this branch into `main` until build and verification gates pass.
 
+## Current status (2026-12-24)
+
+- Privacy hardening PRs are merged into `main`: hashed FNV-1a isolation bucket labels (#50), the bounded domain blocklist engine with Rust core and Kotlin mirror (#51), the blocklist hosts token split on any whitespace (#52), the original onion launcher icon plus disconnect hygiene (#53), and the reconnect accelerator (retry transports chosen from measured outcomes) (#54). Docs/status sync (#55) is also merged.
+- The app carries: redacted and encrypted diagnostics envelopes, opt-in clear-log-on-disconnect, and a reconnect accelerator that shortens time-to-reconnect only; it never accelerates Tor throughput or bypasses Tor.
+
 ## Verification status
 
 - [x] Existing VPN lifecycle and network/resource observations feed an in-memory, bounded autonomy coordinator.
