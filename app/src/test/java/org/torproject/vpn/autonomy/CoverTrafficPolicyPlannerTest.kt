@@ -159,6 +159,33 @@ class CoverTrafficPolicyPlannerTest {
     }
 
     @Test
+    fun pinnedToRustCoreCoverTrafficVectors() {
+        // Pinned cross-language vectors: gtor_core::cover_traffic uses the same inputs and
+        // expected outcomes as its Rust unit tests.
+        val standard = planner.assess(input(used = 295L, budget = 300L))
+        assertEquals(CoverTrafficRate.STANDARD, standard.rate)
+        assertEquals(CoverTrafficDecisionReason.STANDARD_WIFI_BUDGET, standard.reason)
+        assertEquals(5L, standard.maximumSessionBudgetMb)
+
+        val criticalCellular = planner.assess(
+            input(
+                threat = CoverTrafficThreatLevel.CRITICAL,
+                transport = CoverTrafficTransport.CELLULAR,
+                wifiOnly = false,
+                battery = 75
+            )
+        )
+        assertEquals(CoverTrafficRate.LOW, criticalCellular.rate)
+        assertEquals(CoverTrafficDecisionReason.CRITICAL_CELLULAR_BUDGET, criticalCellular.reason)
+        assertEquals(2L, criticalCellular.maximumSessionBudgetMb)
+
+        val exhausted = planner.assess(input(used = 300L, budget = 300L))
+        assertEquals(CoverTrafficRate.OFF, exhausted.rate)
+        assertEquals(CoverTrafficDecisionReason.BUDGET_EXHAUSTED, exhausted.reason)
+        assertEquals(0L, exhausted.remainingBudgetMb)
+    }
+
+    @Test
     fun invalidInputsAndThresholdsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             CoverTrafficPolicyInputs(

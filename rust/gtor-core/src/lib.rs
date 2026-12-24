@@ -12,6 +12,7 @@
 
 pub mod autonomy;
 pub mod blocklist;
+pub mod cover_traffic;
 pub mod features;
 pub mod isolation;
 pub mod leak;
