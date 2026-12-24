@@ -47,11 +47,6 @@ pub fn parse_config(text: &str) -> Result<OpenVpnConfig, OpenVpnParseError> {
                 "port" => {
                     port = v.trim().parse().ok();
                 }
-                "dev" => {
-                    if v.trim() == "tun" {
-                        dev_tun = true;
-                    }
-                }
                 _ => {}
             }
         }

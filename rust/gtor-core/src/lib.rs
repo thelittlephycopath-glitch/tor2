@@ -17,6 +17,7 @@ pub mod event_journal;
 pub mod features;
 pub mod isolation;
 pub mod leak;
+pub mod mesh;
 pub mod network_trust;
 pub mod openvpn;
 pub mod overlay;
