@@ -1,9 +1,10 @@
 //! Pure autonomy decision logic mirrored from the Kotlin layer.
 //!
 //! This module contains no Android, Onionmasq, or Tor control access: it classifies bridge
-//! lines, learns transport health from recorded outcomes, ranks bridge candidates, and plans
-//! advisory circuit refreshes. A real executor must still serialize with VPN lifecycle
-//! operations and verify that nothing creates a direct-network fallback.
+//! lines, learns transport health from recorded outcomes, ranks bridge candidates, picks
+//! the next transport after a failed built-in attempt, and plans advisory circuit
+//! refreshes. A real executor must still serialize with VPN lifecycle operations and
+//! verify that nothing creates a direct-network fallback.
 
 use std::collections::VecDeque;
 
@@ -136,6 +137,38 @@ pub fn rank_bridges(candidates: &[BridgeCandidate]) -> Vec<BridgeCandidate> {
             .then_with(|| a.transport.cmp(&b.transport))
     });
     ranked
+}
+
+/// Transports this build can switch between for built-in failover.
+///
+/// Mirrors the Kotlin `BridgeTransportSelector.BUILT_IN`.
+pub fn built_in_transports() -> [Transport; 2] {
+    [Transport::Snowflake, Transport::Obfs4]
+}
+
+/// Picks the next built-in bridge transport after a failed attempt.
+///
+/// Mirrors `BridgeTransportSelector.next`: walk `candidates` in their given (best-first)
+/// order and return the first transport that is available, is not the transport that just
+/// failed, and is not known blocked.
+pub fn select_next_transport(
+    candidates: &[BridgeCandidate],
+    current: Transport,
+    available: &[Transport],
+) -> Option<Transport> {
+    candidates
+        .iter()
+        .filter(|candidate| !candidate.known_blocked())
+        .map(|candidate| candidate.transport())
+        .find(|transport| available.contains(transport) && *transport != current)
+}
+
+/// Default availability: the built-in transports this build can switch between.
+pub fn select_next_builtin_transport(
+    candidates: &[BridgeCandidate],
+    current: Transport,
+) -> Option<Transport> {
+    select_next_transport(candidates, current, &built_in_transports())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -641,6 +674,99 @@ mod tests {
         assert!(BridgeCandidate::new(Transport::Obfs4, f64::NAN, 10, 0, false).is_none());
         assert!(BridgeCandidate::new(Transport::Obfs4, 1.5, 10, 0, false).is_none());
         assert!(BridgeCandidate::new(Transport::Obfs4, -0.1, 10, 0, false).is_none());
+    }
+
+    // Bridge transport selection -----------------------------------------
+
+    fn candidate(
+        transport: Transport,
+        recent_success_rate: f64,
+        latency_millis: u64,
+        recent_failures: u32,
+        known_blocked: bool,
+    ) -> BridgeCandidate {
+        BridgeCandidate::new(
+            transport,
+            recent_success_rate,
+            latency_millis,
+            recent_failures,
+            known_blocked,
+        )
+        .expect("valid candidate")
+    }
+
+    #[test]
+    fn select_next_transport_skips_current_blocked_and_unavailable_transports() {
+        let candidates = [
+            candidate(Transport::Snowflake, 0.9, 100, 0, false),
+            candidate(Transport::Obfs4, 0.5, 900, 2, true),
+            candidate(Transport::Webtunnel, 1.0, 50, 0, false),
+        ];
+        // Obfs4 is known blocked and Webtunnel is outside the built-in availability.
+        assert_eq!(
+            select_next_transport(&candidates, Transport::Snowflake, &built_in_transports()),
+            None
+        );
+        // With Webtunnel available, the first eligible transport is Webtunnel
+        // (Snowflake is the current transport and Obfs4 is known blocked).
+        assert_eq!(
+            select_next_transport(
+                &candidates,
+                Transport::Snowflake,
+                &[Transport::Snowflake, Transport::Obfs4, Transport::Webtunnel]
+            ),
+            Some(Transport::Webtunnel)
+        );
+    }
+
+    #[test]
+    fn select_next_transport_never_returns_the_failed_transport() {
+        let candidates = [
+            candidate(Transport::Obfs4, 0.4, 900, 1, false),
+            candidate(Transport::Webtunnel, 0.9, 50, 0, false),
+        ];
+        // With built-in availability only, Webtunnel is not switchable, so nothing is eligible.
+        assert_eq!(
+            select_next_transport(&candidates, Transport::Obfs4, &built_in_transports()),
+            None
+        );
+        assert_eq!(
+            select_next_transport(
+                &candidates,
+                Transport::Obfs4,
+                &[Transport::Obfs4, Transport::Webtunnel]
+            ),
+            Some(Transport::Webtunnel)
+        );
+    }
+
+    #[test]
+    fn select_next_transport_returns_the_first_ranked_eligible_transport() {
+        let candidates = [
+            candidate(Transport::Snowflake, 0.9, 100, 0, false),
+            candidate(Transport::Obfs4, 0.5, 900, 0, false),
+        ];
+        assert_eq!(
+            select_next_transport(&candidates, Transport::Obfs4, &built_in_transports()),
+            Some(Transport::Snowflake)
+        );
+    }
+
+    #[test]
+    fn select_next_builtin_transport_uses_built_in_availability() {
+        let unbuildable = [candidate(Transport::Webtunnel, 1.0, 50, 0, false)];
+        assert_eq!(
+            select_next_builtin_transport(&unbuildable, Transport::Snowflake),
+            None
+        );
+        let mixed = [
+            candidate(Transport::Webtunnel, 1.0, 50, 0, false),
+            candidate(Transport::Obfs4, 0.4, 900, 3, false),
+        ];
+        assert_eq!(
+            select_next_builtin_transport(&mixed, Transport::Snowflake),
+            Some(Transport::Obfs4)
+        );
     }
 
     // Circuit refresh planner ---------------------------------------------
