@@ -21,3 +21,4 @@ pub mod network_trust;
 pub mod overlay;
 pub mod protocol;
 pub mod recovery;
+pub mod wire_guard;
