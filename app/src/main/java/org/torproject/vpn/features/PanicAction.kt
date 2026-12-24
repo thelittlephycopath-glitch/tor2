@@ -3,6 +3,7 @@ package org.torproject.vpn.features
 import android.content.Context
 import org.torproject.onionmasq.logging.LogObservable
 import org.torproject.vpn.utils.PreferenceHelper
+import org.torproject.vpn.utils.SensitiveClipboard
 import org.torproject.vpn.vpn.VpnServiceCommand
 
 /**
@@ -15,6 +16,9 @@ import org.torproject.vpn.vpn.VpnServiceCommand
 object PanicAction {
     fun execute(context: Context, plan: PanicPlan) {
         VpnServiceCommand.cancelPendingRecovery(context)
+        // Panic always clears any app-copied clipboard residue, even when no VPN session is
+        // running (so the stop-time PrivacyShield hook would not fire).
+        SensitiveClipboard.clearNowIfOwned(context)
         if (plan.stopVpn) {
             VpnServiceCommand.stopVpn(context)
         }
