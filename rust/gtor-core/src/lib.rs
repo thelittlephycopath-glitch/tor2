@@ -12,6 +12,7 @@
 
 pub mod autonomy;
 pub mod blocklist;
+pub mod circuit_policy;
 pub mod cover_traffic;
 pub mod event_journal;
 pub mod features;
