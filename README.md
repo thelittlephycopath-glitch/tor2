@@ -11,11 +11,12 @@ Read the [Privacy and Security Notice](doc/PRIVACY_POLICY.md) before testing. It
 
 ## Downloading the APK
 
-APK builds are currently paused while backend and privacy work lands, so no current APK is available. The newest published build is `tor2-build-88` (2026-10-24); it does **not** include the later privacy hardening and still records native logcat output and connection metadata in the copyable session log.
+APK builds run on manual dispatch (`.github/workflows/build-apk.yml`): the latest published release is `gtor-build-263` (2026-12-23). It contains the community-built APK `app-arm64-v8a-release-debug-signed.apk` plus `SHA256SUMS` and `BUILD-METADATA.txt`; most modern phones can use the arm64 APK.
 
 1. Open the [Releases page](https://github.com/thelittlephycopath-glitch/tor2/releases) and pick the latest release.
-2. Download the APK for your device: `app-arm64-v8a-release-debug-signed.apk` for most modern phones (much smaller), or `app-universal-release-debug-signed.apk` if unsure.
-3. On Android, open the downloaded APK and approve installation.
+2. Download the APK for your device: `app-arm64-v8a-release-debug-signed.apk` for most modern phones (much smaller).
+3. Optionally verify the download with `sha256sum -c SHA256SUMS`.
+4. On Android, open the downloaded APK and approve installation.
 
 These are community-built APKs signed with a temporary debug key, not official Tor Project releases. Each build uses a new key, so upgrading from an earlier community build may require uninstalling it first. Do not install these over an official Tor-signed version unless you understand the consequences.
 
