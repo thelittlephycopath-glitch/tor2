@@ -10,7 +10,8 @@ data class FeaturePreferenceValues(
     val isolatePerApp: Boolean = false,
     val isolatePerRequest: Boolean = false,
     val preferStealthTransports: Boolean = false,
-    val circuitPolicy: CircuitPolicySelection? = null
+    val circuitPolicy: CircuitPolicySelection? = null,
+    val protocolSelection: ProtocolSelection? = null
 )
 
 /**
@@ -42,4 +43,8 @@ class FeaturePreferences(private val values: FeaturePreferenceValues) {
     /** Circuit policy selection; defaults to Reuse when not set. */
     val circuitPolicy: CircuitPolicySelection
         get() = values.circuitPolicy ?: CircuitPolicySelection.defaultSelection()
+
+    /** Protocol selection; defaults to Tor when not set. */
+    val protocolSelection: ProtocolSelection
+        get() = values.protocolSelection ?: ProtocolSelection.defaultSelection()
 }

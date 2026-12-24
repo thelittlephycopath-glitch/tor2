@@ -40,4 +40,10 @@ class CircuitPolicyTest {
         assertEquals(CircuitPolicy.NewCircuit, prefs.circuitPolicy.policy)
         assertTrue(prefs.circuitPolicy.force)
     }
+
+    @Test
+    fun featurePreferencesDefaultProtocolSelectionIsTor() {
+        val prefs = FeaturePreferences(FeaturePreferenceValues())
+        assertEquals(VpnProtocol.Tor, prefs.protocolSelection.selected)
+    }
 }
