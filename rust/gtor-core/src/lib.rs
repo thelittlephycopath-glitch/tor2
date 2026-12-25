@@ -27,4 +27,5 @@ pub mod openvpn;
 pub mod overlay;
 pub mod protocol;
 pub mod recovery;
+pub mod service;
 pub mod wire_guard;
