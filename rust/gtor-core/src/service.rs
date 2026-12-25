@@ -8,6 +8,7 @@
 //! default.
 
 use crate::circuit_policy::CircuitPolicySelection;
+use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 
 /// Lifecycle state of a protocol service.
@@ -151,6 +152,37 @@ impl ProtocolServiceSet {
             service.stop()?;
         }
         Ok(())
+    }
+}
+
+/// A service plan: the set of protocol services plus the hybrid service.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServicePlan {
+    /// The set of protocol services (enabled selections only).
+    pub set: ProtocolServiceSet,
+    /// The hybrid service, present only in the `TorWithMesh` mode.
+    pub hybrid: Option<HybridService>,
+}
+
+impl ServicePlan {
+    /// Builds a plan from protocol selections and a hybrid selection.
+    pub fn from_selections(
+        protocols: impl IntoIterator<Item = ProtocolSelection>,
+        hybrid: HybridSelection,
+    ) -> Self {
+        let selections: Vec<ProtocolSelection> = protocols.into_iter().collect();
+        let set = ProtocolServiceSet::from_selections(selections.iter().cloned());
+        let hybrid_service = match hybrid.mode {
+            HybridMode::TorOnly => None,
+            HybridMode::TorWithMesh => Some(HybridService::from_selections(
+                hybrid,
+                selections.iter().cloned(),
+            )),
+        };
+        Self {
+            set,
+            hybrid: hybrid_service,
+        }
     }
 }
 
@@ -339,5 +371,41 @@ mod tests {
         assert_eq!(service.stop(), Ok(()));
         assert_eq!(service.status(), ServiceLifecycle::Stopped);
         assert_eq!(service.stop(), Err(ServiceError::NotStarted));
+    }
+
+    #[test]
+    fn service_plan_builds_a_set_and_no_hybrid_for_tor_only() {
+        let protocols = vec![ProtocolSelection {
+            selected: VpnProtocol::WireGuard,
+            enabled: true,
+        }];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let plan = ServicePlan::from_selections(protocols, hybrid);
+        assert!(plan.hybrid.is_none());
+        assert!(plan.set.get(VpnProtocol::WireGuard).is_some());
+    }
+
+    #[test]
+    fn service_plan_with_tor_with_mesh_has_a_hybrid() {
+        let protocols = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let plan = ServicePlan::from_selections(protocols, hybrid);
+        let hybrid = plan.hybrid.expect("hybrid service");
+        assert_eq!(hybrid.mode(), HybridMode::TorWithMesh);
+        assert!(hybrid.tor().enabled);
+        assert!(hybrid.mesh().expect("mesh service").enabled);
     }
 }

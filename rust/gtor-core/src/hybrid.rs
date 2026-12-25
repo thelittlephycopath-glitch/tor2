@@ -85,6 +85,37 @@ impl HybridService {
         }
     }
 
+    /// Builds a hybrid service from a hybrid selection and protocol
+    /// selections. The Tor service comes from the protocol selection for
+    /// Tor (defaulting to the default Tor selection); in the `TorWithMesh`
+    /// mode the mesh service comes from the protocol selection for Mesh
+    /// (defaulting to a disabled mesh service).
+    pub fn from_selections(
+        hybrid: HybridSelection,
+        protocols: impl IntoIterator<Item = ProtocolSelection>,
+    ) -> Self {
+        let mut tor_selection = ProtocolSelection::default_selection();
+        let mut mesh_selection = ProtocolSelection {
+            selected: VpnProtocol::Mesh,
+            enabled: false,
+        };
+        for selection in protocols {
+            match selection.selected {
+                VpnProtocol::Tor => tor_selection = selection,
+                VpnProtocol::Mesh => mesh_selection = selection,
+                _ => {}
+            }
+        }
+        let mode = hybrid.mode;
+        let tor = ProtocolService::from_selection(tor_selection);
+        let mesh = if mode == HybridMode::TorWithMesh {
+            Some(ProtocolService::from_selection(mesh_selection))
+        } else {
+            None
+        };
+        Self { mode, tor, mesh }
+    }
+
     /// The hybrid mode.
     pub fn mode(&self) -> HybridMode {
         self.mode
@@ -192,5 +223,26 @@ mod tests {
         let mesh = service.mesh().expect("mesh service");
         assert_eq!(mesh.status(), crate::service::ServiceLifecycle::Stopped);
         assert_eq!(service.stop(), Err(ServiceError::NotStarted));
+    }
+
+    #[test]
+    fn from_selections_reflects_the_protocol_selections() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let protocols = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let service = HybridService::from_selections(hybrid, protocols);
+        assert_eq!(service.mode(), HybridMode::TorWithMesh);
+        assert!(service.tor().enabled);
+        assert!(service.mesh().expect("mesh service").enabled);
     }
 }
