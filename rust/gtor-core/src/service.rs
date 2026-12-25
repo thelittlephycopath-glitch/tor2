@@ -233,6 +233,7 @@ impl ServicePlan {
             HybridMode::TorWithMesh => Some(HybridService::from_selections(
                 hybrid,
                 selections.iter().cloned(),
+                CircuitPolicySelection::default_selection(),
             )),
         };
         Self {

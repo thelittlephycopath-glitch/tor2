@@ -94,6 +94,7 @@ impl HybridService {
     pub fn from_selections(
         hybrid: HybridSelection,
         protocols: impl IntoIterator<Item = ProtocolSelection>,
+        circuit_policy: CircuitPolicySelection,
     ) -> Self {
         let mut tor_selection = ProtocolSelection::default_selection();
         let mut mesh_selection = ProtocolSelection {
@@ -108,9 +109,13 @@ impl HybridService {
             }
         }
         let mode = hybrid.mode;
-        let tor = ProtocolService::from_selection(tor_selection);
+        let tor =
+            ProtocolService::from_selection(tor_selection).apply_circuit_policy(circuit_policy);
         let mesh = if mode == HybridMode::TorWithMesh {
-            Some(ProtocolService::from_selection(mesh_selection))
+            Some(
+                ProtocolService::from_selection(mesh_selection)
+                    .apply_circuit_policy(circuit_policy),
+            )
         } else {
             None
         };
@@ -284,9 +289,33 @@ mod tests {
                 enabled: true,
             },
         ];
-        let service = HybridService::from_selections(hybrid, protocols);
+        let service = HybridService::from_selections(
+            hybrid,
+            protocols,
+            CircuitPolicySelection::default_selection(),
+        );
         assert_eq!(service.mode(), HybridMode::TorWithMesh);
         assert!(service.tor().enabled);
         assert!(service.mesh().expect("mesh service").enabled);
+    }
+
+    #[test]
+    fn from_selections_applies_the_circuit_policy_to_tor_and_mesh_services() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let policy = CircuitPolicySelection {
+            policy: crate::circuit_policy::CircuitPolicy::NewCircuit,
+            force: true,
+        };
+        let service = HybridService::from_selections(hybrid, Vec::new(), policy);
+        assert_eq!(
+            service.tor().circuit_policy.policy,
+            crate::circuit_policy::CircuitPolicy::NewCircuit
+        );
+        assert_eq!(
+            service.mesh().expect("mesh service").circuit_policy.policy,
+            crate::circuit_policy::CircuitPolicy::NewCircuit
+        );
     }
 }
