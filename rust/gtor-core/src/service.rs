@@ -94,6 +94,49 @@ pub fn service_for(protocol: VpnProtocol) -> ProtocolService {
     })
 }
 
+/// A set of protocol services built from protocol selections.
+///
+/// Only selections with `enabled` set are included.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProtocolServiceSet {
+    services: Vec<ProtocolService>,
+}
+
+impl ProtocolServiceSet {
+    /// Builds a set from an iterable of protocol selections. Disabled
+    /// selections are dropped.
+    pub fn from_selections(selections: impl IntoIterator<Item = ProtocolSelection>) -> Self {
+        let mut services = Vec::new();
+        for selection in selections {
+            if selection.enabled {
+                services.push(ProtocolService::from_selection(selection));
+            }
+        }
+        Self { services }
+    }
+
+    /// The service for a protocol, if present.
+    pub fn get(&self, protocol: VpnProtocol) -> Option<&ProtocolService> {
+        self.services.iter().find(|s| s.protocol == protocol)
+    }
+
+    /// Start every service in the set.
+    pub fn start(&mut self) -> Result<(), ServiceError> {
+        for service in &mut self.services {
+            service.start()?;
+        }
+        Ok(())
+    }
+
+    /// Stop every service in the set.
+    pub fn stop(&mut self) -> Result<(), ServiceError> {
+        for service in &mut self.services {
+            service.stop()?;
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -142,6 +185,107 @@ mod tests {
         let mut service = ProtocolService::default_selection();
         assert_eq!(service.stop(), Err(ServiceError::NotStarted));
         assert_eq!(service.status(), ServiceLifecycle::NotStarted);
+    }
+
+    #[test]
+    fn from_selections_drops_disabled_selections() {
+        let selections = vec![
+            ProtocolSelection::default_selection(),
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        assert_eq!(set.get(VpnProtocol::Tor), None);
+        assert_eq!(
+            set.get(VpnProtocol::WireGuard).map(|s| s.enabled),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn from_selections_keeps_every_enabled_selection() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        assert!(set.get(VpnProtocol::WireGuard).is_some());
+        assert!(set.get(VpnProtocol::Mesh).is_some());
+    }
+
+    #[test]
+    fn get_returns_none_for_an_unknown_protocol() {
+        let set = ProtocolServiceSet::from_selections(Vec::<ProtocolSelection>::new());
+        assert_eq!(set.get(VpnProtocol::Tor), None);
+    }
+
+    #[test]
+    fn start_starts_every_service_in_the_set() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let mut set = ProtocolServiceSet::from_selections(selections);
+        assert_eq!(set.start(), Ok(()));
+        assert_eq!(
+            set.get(VpnProtocol::WireGuard).map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert_eq!(
+            set.get(VpnProtocol::Mesh).map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert_eq!(set.start(), Err(ServiceError::AlreadyStarted));
+    }
+
+    #[test]
+    fn stop_stops_every_service_in_the_set() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let mut set = ProtocolServiceSet::from_selections(selections);
+        assert_eq!(set.start(), Ok(()));
+        assert_eq!(set.stop(), Ok(()));
+        assert_eq!(
+            set.get(VpnProtocol::WireGuard).map(|s| s.status()),
+            Some(ServiceLifecycle::Stopped)
+        );
+        assert_eq!(
+            set.get(VpnProtocol::Mesh).map(|s| s.status()),
+            Some(ServiceLifecycle::Stopped)
+        );
+        assert_eq!(set.stop(), Err(ServiceError::NotStarted));
+    }
+
+    #[test]
+    fn stop_fails_closed_when_a_service_is_not_started() {
+        let selections = vec![ProtocolSelection {
+            selected: VpnProtocol::WireGuard,
+            enabled: true,
+        }];
+        let mut set = ProtocolServiceSet::from_selections(selections);
+        assert_eq!(set.stop(), Err(ServiceError::NotStarted));
     }
 
     #[test]
