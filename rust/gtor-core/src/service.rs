@@ -11,6 +11,42 @@ use crate::circuit_policy::CircuitPolicySelection;
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 
+/// A source of protocol configuration that identifies its VPN protocol.
+pub trait ProtocolConfigSource {
+    /// The VPN protocol this config belongs to.
+    fn protocol(&self) -> VpnProtocol;
+}
+
+impl ProtocolConfigSource for crate::wire_guard::WireGuardConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::WireGuard
+    }
+}
+
+impl ProtocolConfigSource for crate::openvpn::OpenVpnConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::OpenVpn
+    }
+}
+
+impl ProtocolConfigSource for crate::mesh::MeshConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::Mesh
+    }
+}
+
+impl ProtocolConfigSource for crate::ipcp::IpsecConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::Ipcp
+    }
+}
+
+impl ProtocolConfigSource for crate::l2tp::L2tpConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::L2tp
+    }
+}
+
 /// Lifecycle state of a protocol service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceLifecycle {
@@ -102,6 +138,15 @@ impl ProtocolService {
     pub fn status(&self) -> ServiceLifecycle {
         self.lifecycle
     }
+
+    /// Applies a circuit policy to this service, returning a copy with
+    /// the new policy.
+    pub fn apply_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            circuit_policy,
+            ..self
+        }
+    }
 }
 
 /// The ProtocolService for a protocol, with that protocol enabled.
@@ -153,6 +198,17 @@ impl ProtocolServiceSet {
         }
         Ok(())
     }
+
+    /// Applies a circuit policy to every service in the set.
+    pub fn with_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            services: self
+                .services
+                .into_iter()
+                .map(|s| s.apply_circuit_policy(circuit_policy))
+                .collect(),
+        }
+    }
 }
 
 /// A service plan: the set of protocol services plus the hybrid service.
@@ -177,11 +233,35 @@ impl ServicePlan {
             HybridMode::TorWithMesh => Some(HybridService::from_selections(
                 hybrid,
                 selections.iter().cloned(),
+                CircuitPolicySelection::default_selection(),
             )),
         };
         Self {
             set,
             hybrid: hybrid_service,
+        }
+    }
+
+    /// Builds a plan from protocol config sources using the default
+    /// (`TorOnly`) hybrid selection. Each config selects and enables its
+    /// protocol.
+    pub fn from_configs(configs: impl IntoIterator<Item = Box<dyn ProtocolConfigSource>>) -> Self {
+        let selections: Vec<ProtocolSelection> = configs
+            .into_iter()
+            .map(|config| ProtocolSelection {
+                selected: config.protocol(),
+                enabled: true,
+            })
+            .collect();
+        Self::from_selections(selections, HybridSelection::default_selection())
+    }
+
+    /// Applies a circuit policy to the set services and to the hybrid
+    /// service's tor/mesh services.
+    pub fn with_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            set: self.set.with_circuit_policy(circuit_policy),
+            hybrid: self.hybrid.map(|h| h.with_circuit_policy(circuit_policy)),
         }
     }
 }
@@ -374,6 +454,89 @@ mod tests {
     }
 
     #[test]
+    fn with_circuit_policy_applies_to_every_service_in_the_set() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        let selection = CircuitPolicySelection {
+            policy: CircuitPolicy::NewCircuit,
+            force: true,
+        };
+        let set = set.with_circuit_policy(selection);
+        let wireguard = set.get(VpnProtocol::WireGuard).expect("wireguard service");
+        assert_eq!(wireguard.circuit_policy.policy, CircuitPolicy::NewCircuit);
+        assert!(wireguard.circuit_policy.force);
+        let mesh = set.get(VpnProtocol::Mesh).expect("mesh service");
+        assert_eq!(mesh.circuit_policy.policy, CircuitPolicy::NewCircuit);
+        assert!(mesh.circuit_policy.force);
+    }
+
+    #[test]
+    fn default_circuit_policy_stays_reuse_without_applying() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        for protocol in [VpnProtocol::WireGuard, VpnProtocol::Mesh] {
+            let service = set.get(protocol).expect("service");
+            assert_eq!(
+                service.circuit_policy,
+                CircuitPolicySelection::default_selection()
+            );
+            assert_eq!(service.circuit_policy.policy, CircuitPolicy::Reuse);
+            assert!(!service.circuit_policy.force);
+        }
+    }
+
+    #[test]
+    fn service_plan_with_circuit_policy_propagates_to_set_and_hybrid() {
+        let protocols = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let plan = ServicePlan::from_selections(protocols, hybrid);
+        let selection = CircuitPolicySelection {
+            policy: CircuitPolicy::Refresh,
+            force: true,
+        };
+        let plan = plan.with_circuit_policy(selection);
+        let tor = plan.set.get(VpnProtocol::Tor).expect("tor service");
+        assert_eq!(tor.circuit_policy, selection);
+        let mesh = plan.set.get(VpnProtocol::Mesh).expect("mesh service");
+        assert_eq!(mesh.circuit_policy, selection);
+        let hybrid = plan.hybrid.expect("hybrid service");
+        assert_eq!(hybrid.tor().circuit_policy, selection);
+        assert_eq!(
+            hybrid.mesh().expect("mesh service").circuit_policy,
+            selection
+        );
+    }
+
+    #[test]
     fn service_plan_builds_a_set_and_no_hybrid_for_tor_only() {
         let protocols = vec![ProtocolSelection {
             selected: VpnProtocol::WireGuard,
@@ -407,5 +570,76 @@ mod tests {
         assert_eq!(hybrid.mode(), HybridMode::TorWithMesh);
         assert!(hybrid.tor().enabled);
         assert!(hybrid.mesh().expect("mesh service").enabled);
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_wireguard() {
+        let config =
+            crate::wire_guard::parse_config("[Interface]\nPrivateKey = abc\nListenPort = 51820\n")
+                .expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::WireGuard).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_openvpn() {
+        let config = crate::openvpn::parse_config("port = 1194\ndev tun\nca = /path/ca.crt\n")
+            .expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::OpenVpn).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_mesh() {
+        let config = crate::mesh::parse_config("NodeID = node1\n").expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::Mesh).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_ipcp() {
+        let config = crate::ipcp::parse_config("AuthenticName = my-ipsec\n").expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::Ipcp).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_l2tp() {
+        let config = crate::l2tp::parse_config("ip range = 10.0.0.0/24\n").expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::L2tp).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_with_no_configs_yields_an_empty_set() {
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = Vec::new();
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(plan.set.get(VpnProtocol::Tor), None);
+        assert!(plan.hybrid.is_none());
     }
 }
