@@ -4,6 +4,9 @@
 //! with a `PrivateKey`, an optional `ListenPort`, and zero or more `[Peer]` sections each with
 //! at least a `PublicKey`. Unknown lines are ignored; malformed input fails closed.
 
+use crate::protocol::VpnProtocol;
+use crate::service::{service_for, ProtocolService};
+
 /// A parsed WireGuard configuration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WireGuardConfig {
@@ -107,6 +110,13 @@ pub fn parse_config(text: &str) -> Result<WireGuardConfig, WireGuardParseError> 
     })
 }
 
+impl WireGuardConfig {
+    /// The protocol service for this config: the WireGuard protocol is enabled.
+    pub fn service(&self) -> ProtocolService {
+        service_for(VpnProtocol::WireGuard)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,6 +159,18 @@ Endpoint = 1.2.3.4:1234
         assert_eq!(
             parse_config(text),
             Err(WireGuardParseError::MissingPublicKey)
+        );
+    }
+
+    #[test]
+    fn service_adapter_enables_the_protocol() {
+        let config = parse_config(SAMPLE).expect("valid config");
+        let service = config.service();
+        assert_eq!(service.protocol, VpnProtocol::WireGuard);
+        assert!(service.enabled);
+        assert_eq!(
+            service.status(),
+            crate::service::ServiceLifecycle::NotStarted
         );
     }
 }

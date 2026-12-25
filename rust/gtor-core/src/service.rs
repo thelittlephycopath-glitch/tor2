@@ -86,6 +86,14 @@ impl ProtocolService {
     }
 }
 
+/// The ProtocolService for a protocol, with that protocol enabled.
+pub fn service_for(protocol: VpnProtocol) -> ProtocolService {
+    ProtocolService::from_selection(ProtocolSelection {
+        selected: protocol,
+        enabled: true,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,6 +3,9 @@
 //! This parses a small subset: `AuthenticName` and optionally `SecretSize`.
 //! It fails closed unless `AuthenticName` is present.
 
+use crate::protocol::VpnProtocol;
+use crate::service::{service_for, ProtocolService};
+
 /// A parsed IPsec configuration (minimal subset).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IpsecConfig {
@@ -43,6 +46,13 @@ pub fn parse_config(text: &str) -> Result<IpsecConfig, IpsecParseError> {
     })
 }
 
+impl IpsecConfig {
+    /// The protocol service for this config: the IPsec protocol is enabled.
+    pub fn service(&self) -> ProtocolService {
+        service_for(VpnProtocol::Ipcp)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -60,6 +70,18 @@ mod tests {
         assert_eq!(
             parse_config("SecretSize = 256\n"),
             Err(IpsecParseError::MissingAuthenticName)
+        );
+    }
+
+    #[test]
+    fn service_adapter_enables_the_protocol() {
+        let config = parse_config("AuthenticName = my-ipsec\n").expect("valid config");
+        let service = config.service();
+        assert_eq!(service.protocol, VpnProtocol::Ipcp);
+        assert!(service.enabled);
+        assert_eq!(
+            service.status(),
+            crate::service::ServiceLifecycle::NotStarted
         );
     }
 }
