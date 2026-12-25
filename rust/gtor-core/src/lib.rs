@@ -12,11 +12,19 @@
 
 pub mod autonomy;
 pub mod blocklist;
+pub mod circuit_policy;
 pub mod cover_traffic;
 pub mod event_journal;
 pub mod features;
+pub mod hybrid;
+pub mod ipcp;
 pub mod isolation;
+pub mod l2tp;
 pub mod leak;
+pub mod mesh;
 pub mod network_trust;
+pub mod openvpn;
 pub mod overlay;
+pub mod protocol;
 pub mod recovery;
+pub mod wire_guard;
