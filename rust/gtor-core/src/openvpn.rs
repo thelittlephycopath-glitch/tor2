@@ -4,6 +4,9 @@
 //! `port`, and `dev tun`. It fails closed unless at least one of `ca` or (`cert` and
 //! `key`) is present.
 
+use crate::protocol::VpnProtocol;
+use crate::service::{service_for, ProtocolService};
+
 /// A parsed OpenVPN configuration (minimal subset).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenVpnConfig {
@@ -67,6 +70,13 @@ pub fn parse_config(text: &str) -> Result<OpenVpnConfig, OpenVpnParseError> {
     })
 }
 
+impl OpenVpnConfig {
+    /// The protocol service for this config: the OpenVPN protocol is enabled.
+    pub fn service(&self) -> ProtocolService {
+        service_for(VpnProtocol::OpenVpn)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -92,6 +102,18 @@ ca = /path/ca.crt
         assert_eq!(
             parse_config("port = 1194\ndev tun\n"),
             Err(OpenVpnParseError::MissingCredentials)
+        );
+    }
+
+    #[test]
+    fn service_adapter_enables_the_protocol() {
+        let config = parse_config(SAMPLE).expect("valid config");
+        let service = config.service();
+        assert_eq!(service.protocol, VpnProtocol::OpenVpn);
+        assert!(service.enabled);
+        assert_eq!(
+            service.status(),
+            crate::service::ServiceLifecycle::NotStarted
         );
     }
 }

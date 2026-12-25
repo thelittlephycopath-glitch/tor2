@@ -3,6 +3,9 @@
 //! This parses a small subset: `ip range`, `ppp network`, and `subnet mask`.
 //! It fails closed unless `ip range` is present.
 
+use crate::protocol::VpnProtocol;
+use crate::service::{service_for, ProtocolService};
+
 /// A parsed L2TP configuration (minimal subset).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct L2tpConfig {
@@ -47,6 +50,13 @@ pub fn parse_config(text: &str) -> Result<L2tpConfig, L2tpParseError> {
     })
 }
 
+impl L2tpConfig {
+    /// The protocol service for this config: the L2TP protocol is enabled.
+    pub fn service(&self) -> ProtocolService {
+        service_for(VpnProtocol::L2tp)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,6 +75,18 @@ mod tests {
         assert_eq!(
             parse_config("ppp network = 10.0.0.0\n"),
             Err(L2tpParseError::MissingIpRange)
+        );
+    }
+
+    #[test]
+    fn service_adapter_enables_the_protocol() {
+        let config = parse_config("ip range = 10.0.0.0/24\n").expect("valid config");
+        let service = config.service();
+        assert_eq!(service.protocol, VpnProtocol::L2tp);
+        assert!(service.enabled);
+        assert_eq!(
+            service.status(),
+            crate::service::ServiceLifecycle::NotStarted
         );
     }
 }
