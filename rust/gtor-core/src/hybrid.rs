@@ -1,9 +1,12 @@
-//! Hybrid Tor + mesh service selection.
+//! Hybrid Tor + mesh service selection and composition.
 //!
 //! Tor remains the only default mode. The hybrid mode (`TorWithMesh`) is opt-in: it
 //! models a setup where the mesh provides device-to-device transport while Tor still
-//! creates circuits over the internet paths. This is a selection model only; no
-//! mesh service is implemented yet.
+//! creates circuits over the internet paths. This module selects that mode and
+//! composes the Tor service with the mesh service; no mesh service exists yet.
+
+use crate::protocol::{ProtocolSelection, VpnProtocol};
+use crate::service::{ProtocolService, ServiceError};
 
 /// The hybrid modes supported by the in-repo service layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +33,94 @@ impl HybridSelection {
     }
 }
 
+/// A hybrid service: the Tor service plus, in the `TorWithMesh` mode, the mesh service.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HybridService {
+    /// The hybrid mode this service was built for.
+    pub mode: HybridMode,
+    /// The Tor service.
+    pub tor: ProtocolService,
+    /// The mesh service; present only in the `TorWithMesh` mode.
+    pub mesh: Option<ProtocolService>,
+}
+
+impl HybridService {
+    /// The default: `TorOnly`, with the default Tor service selection.
+    pub fn default_selection() -> Self {
+        Self {
+            mode: HybridMode::TorOnly,
+            tor: ProtocolService::default_selection(),
+            mesh: None,
+        }
+    }
+
+    /// The `TorWithMesh` mode: the Tor service plus the mesh service.
+    pub fn tor_with_mesh() -> Self {
+        Self {
+            mode: HybridMode::TorWithMesh,
+            tor: ProtocolService::default_selection(),
+            mesh: Some(ProtocolService::from_selection(ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: false,
+            })),
+        }
+    }
+
+    /// Builds a hybrid service from a hybrid selection.
+    pub fn from_selection(selection: HybridSelection) -> Self {
+        match selection.mode {
+            HybridMode::TorOnly => Self {
+                mode: HybridMode::TorOnly,
+                tor: ProtocolService::from_selection(ProtocolSelection::default_selection()),
+                mesh: None,
+            },
+            HybridMode::TorWithMesh => Self {
+                mode: HybridMode::TorWithMesh,
+                tor: ProtocolService::from_selection(ProtocolSelection::default_selection()),
+                mesh: Some(ProtocolService::from_selection(ProtocolSelection {
+                    selected: VpnProtocol::Mesh,
+                    enabled: false,
+                })),
+            },
+        }
+    }
+
+    /// The hybrid mode.
+    pub fn mode(&self) -> HybridMode {
+        self.mode
+    }
+
+    /// The Tor service.
+    pub fn tor(&self) -> &ProtocolService {
+        &self.tor
+    }
+
+    /// The mesh service, if present in the `TorWithMesh` mode.
+    pub fn mesh(&self) -> Option<&ProtocolService> {
+        self.mesh.as_ref()
+    }
+
+    /// Start the Tor service and, in the `TorWithMesh` mode, the mesh service.
+    /// Fails closed: the Tor service must be enabled, and the mesh service
+    /// must be enabled when present.
+    pub fn start(&mut self) -> Result<(), ServiceError> {
+        self.tor.start()?;
+        if let Some(mesh) = &mut self.mesh {
+            mesh.start()?;
+        }
+        Ok(())
+    }
+
+    /// Stop the mesh service (if present) and then the Tor service.
+    /// Fails closed unless the service being stopped is started.
+    pub fn stop(&mut self) -> Result<(), ServiceError> {
+        if let Some(mesh) = &mut self.mesh {
+            mesh.stop()?;
+        }
+        self.tor.stop()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,5 +137,60 @@ mod tests {
             mode: HybridMode::TorWithMesh,
         };
         assert_eq!(selection.mode, HybridMode::TorWithMesh);
+    }
+
+    #[test]
+    fn default_service_is_tor_only_with_no_mesh() {
+        let service = HybridService::default_selection();
+        assert_eq!(service.mode(), HybridMode::TorOnly);
+        assert!(service.mesh().is_none());
+        assert_eq!(service.tor().protocol, VpnProtocol::Tor);
+        assert!(!service.tor().enabled);
+    }
+
+    #[test]
+    fn tor_with_mesh_service_has_a_mesh_service() {
+        let service = HybridService::tor_with_mesh();
+        assert_eq!(service.mode(), HybridMode::TorWithMesh);
+        let mesh = service.mesh().expect("mesh service in TorWithMesh mode");
+        assert_eq!(mesh.protocol, VpnProtocol::Mesh);
+        assert!(!mesh.enabled);
+    }
+
+    #[test]
+    fn from_selection_builds_a_service_from_a_selection() {
+        let service = HybridService::from_selection(HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        });
+        assert_eq!(service.mode(), HybridMode::TorWithMesh);
+        assert!(service.mesh().is_some());
+    }
+
+    #[test]
+    fn start_fails_closed_when_the_tor_service_is_not_enabled() {
+        let mut service = HybridService::default_selection();
+        assert_eq!(service.start(), Err(ServiceError::ProtocolNotEnabled));
+    }
+
+    #[test]
+    fn start_and_stop_with_enabled_services() {
+        let mut service = HybridService::tor_with_mesh();
+        service.tor.enabled = true;
+        service.mesh.as_mut().expect("mesh service").enabled = true;
+        assert_eq!(service.start(), Ok(()));
+        assert_eq!(
+            service.tor().status(),
+            crate::service::ServiceLifecycle::Started
+        );
+        let mesh = service.mesh().expect("mesh service");
+        assert_eq!(mesh.status(), crate::service::ServiceLifecycle::Started);
+        assert_eq!(service.stop(), Ok(()));
+        assert_eq!(
+            service.tor().status(),
+            crate::service::ServiceLifecycle::Stopped
+        );
+        let mesh = service.mesh().expect("mesh service");
+        assert_eq!(mesh.status(), crate::service::ServiceLifecycle::Stopped);
+        assert_eq!(service.stop(), Err(ServiceError::NotStarted));
     }
 }
