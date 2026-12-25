@@ -5,6 +5,7 @@
 //! creates circuits over the internet paths. This module selects that mode and
 //! composes the Tor service with the mesh service; no mesh service exists yet.
 
+use crate::circuit_policy::CircuitPolicySelection;
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 use crate::service::{ProtocolService, ServiceError};
 
@@ -131,6 +132,16 @@ impl HybridService {
         self.mesh.as_ref()
     }
 
+    /// Applies a circuit policy to the Tor service and the mesh service
+    /// (if present).
+    pub fn with_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            mode: self.mode,
+            tor: self.tor.apply_circuit_policy(circuit_policy),
+            mesh: self.mesh.map(|m| m.apply_circuit_policy(circuit_policy)),
+        }
+    }
+
     /// Start the Tor service and, in the `TorWithMesh` mode, the mesh service.
     /// Fails closed: the Tor service must be enabled, and the mesh service
     /// must be enabled when present.
@@ -186,6 +197,39 @@ mod tests {
         let mesh = service.mesh().expect("mesh service in TorWithMesh mode");
         assert_eq!(mesh.protocol, VpnProtocol::Mesh);
         assert!(!mesh.enabled);
+    }
+
+    #[test]
+    fn with_circuit_policy_applies_to_tor_and_mesh_services() {
+        let mut service = HybridService::tor_with_mesh();
+        service.tor.enabled = true;
+        service.mesh.as_mut().expect("mesh service").enabled = true;
+        let selection = CircuitPolicySelection {
+            policy: crate::circuit_policy::CircuitPolicy::Refresh,
+            force: true,
+        };
+        let service = service.with_circuit_policy(selection);
+        assert_eq!(
+            service.tor().circuit_policy.policy,
+            crate::circuit_policy::CircuitPolicy::Refresh
+        );
+        assert_eq!(
+            service.mesh().expect("mesh service").circuit_policy.policy,
+            crate::circuit_policy::CircuitPolicy::Refresh
+        );
+        assert!(service.tor().enabled);
+        assert!(service.mesh().expect("mesh service").enabled);
+    }
+
+    #[test]
+    fn default_circuit_policy_stays_reuse_without_applying() {
+        let service = HybridService::tor_with_mesh();
+        let default = CircuitPolicySelection::default_selection();
+        assert_eq!(service.tor().circuit_policy, default);
+        assert_eq!(
+            service.mesh().expect("mesh service").circuit_policy,
+            default
+        );
     }
 
     #[test]

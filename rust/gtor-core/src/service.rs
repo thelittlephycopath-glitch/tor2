@@ -138,6 +138,15 @@ impl ProtocolService {
     pub fn status(&self) -> ServiceLifecycle {
         self.lifecycle
     }
+
+    /// Applies a circuit policy to this service, returning a copy with
+    /// the new policy.
+    pub fn apply_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            circuit_policy,
+            ..self
+        }
+    }
 }
 
 /// The ProtocolService for a protocol, with that protocol enabled.
@@ -189,6 +198,17 @@ impl ProtocolServiceSet {
         }
         Ok(())
     }
+
+    /// Applies a circuit policy to every service in the set.
+    pub fn with_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            services: self
+                .services
+                .into_iter()
+                .map(|s| s.apply_circuit_policy(circuit_policy))
+                .collect(),
+        }
+    }
 }
 
 /// A service plan: the set of protocol services plus the hybrid service.
@@ -233,6 +253,15 @@ impl ServicePlan {
             })
             .collect();
         Self::from_selections(selections, HybridSelection::default_selection())
+    }
+
+    /// Applies a circuit policy to the set services and to the hybrid
+    /// service's tor/mesh services.
+    pub fn with_circuit_policy(self, circuit_policy: CircuitPolicySelection) -> Self {
+        Self {
+            set: self.set.with_circuit_policy(circuit_policy),
+            hybrid: self.hybrid.map(|h| h.with_circuit_policy(circuit_policy)),
+        }
     }
 }
 
@@ -421,6 +450,89 @@ mod tests {
         assert_eq!(service.stop(), Ok(()));
         assert_eq!(service.status(), ServiceLifecycle::Stopped);
         assert_eq!(service.stop(), Err(ServiceError::NotStarted));
+    }
+
+    #[test]
+    fn with_circuit_policy_applies_to_every_service_in_the_set() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        let selection = CircuitPolicySelection {
+            policy: CircuitPolicy::NewCircuit,
+            force: true,
+        };
+        let set = set.with_circuit_policy(selection);
+        let wireguard = set.get(VpnProtocol::WireGuard).expect("wireguard service");
+        assert_eq!(wireguard.circuit_policy.policy, CircuitPolicy::NewCircuit);
+        assert!(wireguard.circuit_policy.force);
+        let mesh = set.get(VpnProtocol::Mesh).expect("mesh service");
+        assert_eq!(mesh.circuit_policy.policy, CircuitPolicy::NewCircuit);
+        assert!(mesh.circuit_policy.force);
+    }
+
+    #[test]
+    fn default_circuit_policy_stays_reuse_without_applying() {
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        for protocol in [VpnProtocol::WireGuard, VpnProtocol::Mesh] {
+            let service = set.get(protocol).expect("service");
+            assert_eq!(
+                service.circuit_policy,
+                CircuitPolicySelection::default_selection()
+            );
+            assert_eq!(service.circuit_policy.policy, CircuitPolicy::Reuse);
+            assert!(!service.circuit_policy.force);
+        }
+    }
+
+    #[test]
+    fn service_plan_with_circuit_policy_propagates_to_set_and_hybrid() {
+        let protocols = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let plan = ServicePlan::from_selections(protocols, hybrid);
+        let selection = CircuitPolicySelection {
+            policy: CircuitPolicy::Refresh,
+            force: true,
+        };
+        let plan = plan.with_circuit_policy(selection);
+        let tor = plan.set.get(VpnProtocol::Tor).expect("tor service");
+        assert_eq!(tor.circuit_policy, selection);
+        let mesh = plan.set.get(VpnProtocol::Mesh).expect("mesh service");
+        assert_eq!(mesh.circuit_policy, selection);
+        let hybrid = plan.hybrid.expect("hybrid service");
+        assert_eq!(hybrid.tor().circuit_policy, selection);
+        assert_eq!(
+            hybrid.mesh().expect("mesh service").circuit_policy,
+            selection
+        );
     }
 
     #[test]
