@@ -7,6 +7,7 @@
 //! protocol is enabled; extra protocols are opt-in, and Tor stays the only
 //! default.
 
+use crate::circuit_policy::CircuitPolicySelection;
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 
 /// Lifecycle state of a protocol service.
@@ -37,6 +38,7 @@ pub struct ProtocolService {
     pub protocol: VpnProtocol,
     pub enabled: bool,
     pub lifecycle: ServiceLifecycle,
+    pub circuit_policy: CircuitPolicySelection,
 }
 
 impl ProtocolService {
@@ -46,6 +48,7 @@ impl ProtocolService {
             protocol: VpnProtocol::Tor,
             enabled: false,
             lifecycle: ServiceLifecycle::NotStarted,
+            circuit_policy: CircuitPolicySelection::default_selection(),
         }
     }
 
@@ -55,6 +58,20 @@ impl ProtocolService {
             protocol: selection.selected,
             enabled: selection.enabled,
             lifecycle: ServiceLifecycle::NotStarted,
+            circuit_policy: CircuitPolicySelection::default_selection(),
+        }
+    }
+
+    /// Builds a service for a protocol with an explicit circuit policy.
+    pub fn with_circuit_policy(
+        protocol: VpnProtocol,
+        circuit_policy: CircuitPolicySelection,
+    ) -> Self {
+        Self {
+            protocol,
+            enabled: true,
+            lifecycle: ServiceLifecycle::NotStarted,
+            circuit_policy,
         }
     }
 
@@ -140,6 +157,7 @@ impl ProtocolServiceSet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::circuit_policy::CircuitPolicy;
 
     #[test]
     fn default_selection_is_tor_not_enabled_not_started() {
@@ -174,6 +192,7 @@ mod tests {
             protocol: VpnProtocol::WireGuard,
             enabled: true,
             lifecycle: ServiceLifecycle::NotStarted,
+            circuit_policy: CircuitPolicySelection::default_selection(),
         };
         assert_eq!(service.start(), Ok(()));
         assert_eq!(service.status(), ServiceLifecycle::Started);
@@ -289,11 +308,32 @@ mod tests {
     }
 
     #[test]
+    fn default_circuit_policy_is_reuse() {
+        let service = ProtocolService::default_selection();
+        assert_eq!(
+            service.circuit_policy,
+            CircuitPolicySelection::default_selection()
+        );
+    }
+
+    #[test]
+    fn with_circuit_policy_sets_the_policy() {
+        let selection = CircuitPolicySelection {
+            policy: CircuitPolicy::NewCircuit,
+            force: true,
+        };
+        let service = ProtocolService::with_circuit_policy(VpnProtocol::WireGuard, selection);
+        assert_eq!(service.circuit_policy.policy, CircuitPolicy::NewCircuit);
+        assert!(service.circuit_policy.force);
+    }
+
+    #[test]
     fn stop_succeeds_once_after_start() {
         let mut service = ProtocolService {
             protocol: VpnProtocol::WireGuard,
             enabled: true,
             lifecycle: ServiceLifecycle::NotStarted,
+            circuit_policy: CircuitPolicySelection::default_selection(),
         };
         assert_eq!(service.start(), Ok(()));
         assert_eq!(service.stop(), Ok(()));
