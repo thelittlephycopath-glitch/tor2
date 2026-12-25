@@ -11,6 +11,42 @@ use crate::circuit_policy::CircuitPolicySelection;
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 
+/// A source of protocol configuration that identifies its VPN protocol.
+pub trait ProtocolConfigSource {
+    /// The VPN protocol this config belongs to.
+    fn protocol(&self) -> VpnProtocol;
+}
+
+impl ProtocolConfigSource for crate::wire_guard::WireGuardConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::WireGuard
+    }
+}
+
+impl ProtocolConfigSource for crate::openvpn::OpenVpnConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::OpenVpn
+    }
+}
+
+impl ProtocolConfigSource for crate::mesh::MeshConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::Mesh
+    }
+}
+
+impl ProtocolConfigSource for crate::ipcp::IpsecConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::Ipcp
+    }
+}
+
+impl ProtocolConfigSource for crate::l2tp::L2tpConfig {
+    fn protocol(&self) -> VpnProtocol {
+        VpnProtocol::L2tp
+    }
+}
+
 /// Lifecycle state of a protocol service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ServiceLifecycle {
@@ -183,6 +219,20 @@ impl ServicePlan {
             set,
             hybrid: hybrid_service,
         }
+    }
+
+    /// Builds a plan from protocol config sources using the default
+    /// (`TorOnly`) hybrid selection. Each config selects and enables its
+    /// protocol.
+    pub fn from_configs(configs: impl IntoIterator<Item = Box<dyn ProtocolConfigSource>>) -> Self {
+        let selections: Vec<ProtocolSelection> = configs
+            .into_iter()
+            .map(|config| ProtocolSelection {
+                selected: config.protocol(),
+                enabled: true,
+            })
+            .collect();
+        Self::from_selections(selections, HybridSelection::default_selection())
     }
 }
 
@@ -407,5 +457,76 @@ mod tests {
         assert_eq!(hybrid.mode(), HybridMode::TorWithMesh);
         assert!(hybrid.tor().enabled);
         assert!(hybrid.mesh().expect("mesh service").enabled);
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_wireguard() {
+        let config =
+            crate::wire_guard::parse_config("[Interface]\nPrivateKey = abc\nListenPort = 51820\n")
+                .expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::WireGuard).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_openvpn() {
+        let config = crate::openvpn::parse_config("port = 1194\ndev tun\nca = /path/ca.crt\n")
+            .expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::OpenVpn).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_mesh() {
+        let config = crate::mesh::parse_config("NodeID = node1\n").expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::Mesh).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_ipcp() {
+        let config = crate::ipcp::parse_config("AuthenticName = my-ipsec\n").expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::Ipcp).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_builds_a_plan_for_l2tp() {
+        let config = crate::l2tp::parse_config("ip range = 10.0.0.0/24\n").expect("valid config");
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = vec![Box::new(config)];
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(
+            plan.set.get(VpnProtocol::L2tp).map(|s| s.enabled),
+            Some(true)
+        );
+        assert!(plan.hybrid.is_none());
+    }
+
+    #[test]
+    fn from_configs_with_no_configs_yields_an_empty_set() {
+        let configs: Vec<Box<dyn ProtocolConfigSource>> = Vec::new();
+        let plan = ServicePlan::from_configs(configs);
+        assert_eq!(plan.set.get(VpnProtocol::Tor), None);
+        assert!(plan.hybrid.is_none());
     }
 }
