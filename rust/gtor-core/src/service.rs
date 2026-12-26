@@ -7,6 +7,7 @@
 //! protocol is enabled; extra protocols are opt-in, and Tor stays the only
 //! default.
 
+use crate::chain::ChainSelection;
 use crate::circuit_policy::CircuitPolicySelection;
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
@@ -236,6 +237,8 @@ pub struct ServicePlan {
     pub hybrid: Option<HybridService>,
     /// The split tunnel selection.
     pub split_tunnel: SplitTunnelSelection,
+    /// The chain selection.
+    pub chain: ChainSelection,
 }
 
 impl ServicePlan {
@@ -258,6 +261,7 @@ impl ServicePlan {
             set,
             hybrid: hybrid_service,
             split_tunnel: SplitTunnelSelection::new(),
+            chain: ChainSelection::new(),
         }
     }
 
@@ -282,6 +286,7 @@ impl ServicePlan {
             set: self.set.with_circuit_policy(circuit_policy),
             hybrid: self.hybrid.map(|h| h.with_circuit_policy(circuit_policy)),
             split_tunnel: self.split_tunnel,
+            chain: self.chain,
         }
     }
 
@@ -291,6 +296,11 @@ impl ServicePlan {
             split_tunnel,
             ..self
         }
+    }
+
+    /// Applies a chain selection to the plan.
+    pub fn with_chain(self, chain: ChainSelection) -> Self {
+        Self { chain, ..self }
     }
 
     /// Start every service in the set and then the hybrid service, if
