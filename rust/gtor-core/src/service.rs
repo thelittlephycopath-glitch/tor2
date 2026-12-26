@@ -7,11 +7,11 @@
 //! protocol is enabled; extra protocols are opt-in, and Tor stays the only
 //! default.
 
-use crate::chain::ChainSelection;
-use crate::circuit_policy::CircuitPolicySelection;
+use crate::chain::{ChainSelection, TunnelLayer};
+use crate::circuit_policy::{CircuitPolicy, CircuitPolicySelection};
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
-use crate::split_tunnel::SplitTunnelSelection;
+use crate::split_tunnel::{SplitTarget, SplitTunnelSelection};
 
 /// A source of protocol configuration that identifies its VPN protocol.
 pub trait ProtocolConfigSource {
@@ -376,6 +376,152 @@ impl ServicePlan {
             .iter()
             .all(|s| s.status() == ServiceLifecycle::Started)
             && hybrid_started
+    }
+}
+
+/// A parse error for [`ServiceConfig`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServiceConfigParseError {
+    /// The line is not `key = value`.
+    MalformedLine(String),
+    /// The key is not recognized.
+    UnknownKey(String),
+    /// The protocol name is not recognized.
+    InvalidProtocol(String),
+    /// The hybrid mode name is not recognized.
+    InvalidHybrid(String),
+    /// The circuit policy name is not recognized.
+    InvalidCircuitPolicy(String),
+    /// The split tunnel target is not recognized.
+    InvalidSplitTarget(String),
+    /// A chain layer is not recognized.
+    InvalidChainLayer(String),
+}
+
+/// A declarative service configuration: protocol selections, a hybrid
+/// selection, a circuit policy, a split tunnel selection and a chain
+/// selection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceConfig {
+    pub protocols: Vec<ProtocolSelection>,
+    pub hybrid: HybridSelection,
+    pub circuit_policy: CircuitPolicySelection,
+    pub split_tunnel: SplitTunnelSelection,
+    pub chain: ChainSelection,
+}
+
+/// Parses a protocol wire label into a [`VpnProtocol`].
+fn parse_protocol_name(name: &str) -> Result<VpnProtocol, ServiceConfigParseError> {
+    match name {
+        "tor" => Ok(VpnProtocol::Tor),
+        "wireguard" => Ok(VpnProtocol::WireGuard),
+        "openvpn" => Ok(VpnProtocol::OpenVpn),
+        "ipcp" => Ok(VpnProtocol::Ipcp),
+        "l2tp" => Ok(VpnProtocol::L2tp),
+        "mesh" => Ok(VpnProtocol::Mesh),
+        other => Err(ServiceConfigParseError::InvalidProtocol(other.to_string())),
+    }
+}
+
+impl ServiceConfig {
+    /// Parses a service config from text. Lines are `key = value`; blank
+    /// lines and `#` comments are ignored; unknown keys fail closed.
+    pub fn parse(text: &str) -> Result<Self, ServiceConfigParseError> {
+        let mut config = Self {
+            protocols: Vec::new(),
+            hybrid: HybridSelection::default_selection(),
+            circuit_policy: CircuitPolicySelection::default_selection(),
+            split_tunnel: SplitTunnelSelection::new(),
+            chain: ChainSelection::new(),
+        };
+        for raw in text.lines() {
+            let line = raw.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let (key, value) = match line.split_once('=') {
+                Some(pair) => pair,
+                None => return Err(ServiceConfigParseError::MalformedLine(line.to_string())),
+            };
+            match key.trim() {
+                "protocol" => {
+                    let selected = parse_protocol_name(value.trim())?;
+                    config.protocols.push(ProtocolSelection {
+                        selected,
+                        enabled: true,
+                    });
+                }
+                "hybrid" => {
+                    let mode = match value.trim() {
+                        "tor_only" => HybridMode::TorOnly,
+                        "tor_with_mesh" => HybridMode::TorWithMesh,
+                        other => {
+                            return Err(ServiceConfigParseError::InvalidHybrid(other.to_string()))
+                        }
+                    };
+                    config.hybrid = HybridSelection { mode };
+                }
+                "circuit_policy" => {
+                    let circuit_policy = match value.trim() {
+                        "reuse" => CircuitPolicy::Reuse,
+                        "new_circuit" => CircuitPolicy::NewCircuit,
+                        "refresh" => CircuitPolicy::Refresh,
+                        other => {
+                            return Err(ServiceConfigParseError::InvalidCircuitPolicy(
+                                other.to_string(),
+                            ))
+                        }
+                    };
+                    config.circuit_policy = CircuitPolicySelection {
+                        policy: circuit_policy,
+                        force: false,
+                    };
+                }
+                "split_tunnel" => {
+                    let parts: Vec<&str> = value.split_whitespace().collect();
+                    if parts.len() != 2 {
+                        return Err(ServiceConfigParseError::MalformedLine(
+                            value.trim().to_string(),
+                        ));
+                    }
+                    let target = match parts[1] {
+                        "vpn" => SplitTarget::Vpn,
+                        "direct" => SplitTarget::Direct,
+                        other => {
+                            return Err(ServiceConfigParseError::InvalidSplitTarget(
+                                other.to_string(),
+                            ))
+                        }
+                    };
+                    config.split_tunnel = config.split_tunnel.rule(parts[0], target);
+                }
+                "chain" => {
+                    let mut layers = Vec::new();
+                    for part in value.split_whitespace() {
+                        layers.push(match part {
+                            "tor" => TunnelLayer::Tor,
+                            "vpn" => TunnelLayer::Vpn,
+                            other => {
+                                return Err(ServiceConfigParseError::InvalidChainLayer(
+                                    other.to_string(),
+                                ))
+                            }
+                        });
+                    }
+                    config.chain = ChainSelection::with_layers(layers);
+                }
+                _ => return Err(ServiceConfigParseError::UnknownKey(key.trim().to_string())),
+            }
+        }
+        Ok(config)
+    }
+
+    /// Builds a ServicePlan from the config.
+    pub fn into_plan(self) -> ServicePlan {
+        ServicePlan::from_selections(self.protocols, self.hybrid)
+            .with_circuit_policy(self.circuit_policy)
+            .with_split_tunnel(self.split_tunnel)
+            .with_chain(self.chain)
     }
 }
 
@@ -924,5 +1070,99 @@ mod tests {
         .with_jitter(9);
         assert_eq!(plan.jitter_seed(), Some(9));
         assert_eq!(plan.set.jitter_seed(), Some(9));
+    }
+
+    #[test]
+    fn service_config_parse_builds_a_plan() {
+        let text = "protocol = wireguard
+protocol = mesh
+hybrid = tor_with_mesh
+circuit_policy = refresh
+split_tunnel = ads.example.com direct
+chain = tor vpn
+";
+        let config = ServiceConfig::parse(text).expect("valid config");
+        assert_eq!(config.protocols.len(), 2);
+        assert!(config.protocols.iter().all(|s| s.enabled));
+        assert_eq!(config.hybrid.mode, HybridMode::TorWithMesh);
+        assert_eq!(config.circuit_policy.policy, CircuitPolicy::Refresh);
+        assert_eq!(config.split_tunnel.rules().len(), 1);
+        assert_eq!(config.split_tunnel.rules()[0].target, SplitTarget::Direct);
+        assert_eq!(config.chain.steps().len(), 2);
+        let plan = config.into_plan();
+        assert!(plan.set.get(VpnProtocol::WireGuard).is_some());
+        assert!(plan.set.get(VpnProtocol::Mesh).is_some());
+        let hybrid = plan.hybrid.expect("hybrid service");
+        assert_eq!(hybrid.mode(), HybridMode::TorWithMesh);
+        assert_eq!(plan.split_tunnel.rules().len(), 1);
+        assert_eq!(plan.chain.steps().len(), 2);
+    }
+
+    #[test]
+    fn service_config_parse_rejects_unknown_keys() {
+        assert_eq!(
+            ServiceConfig::parse("bogus = 1"),
+            Err(ServiceConfigParseError::UnknownKey("bogus".to_string()))
+        );
+    }
+
+    #[test]
+    fn service_config_parse_rejects_malformed_lines() {
+        assert_eq!(
+            ServiceConfig::parse("protocol wireguard"),
+            Err(ServiceConfigParseError::MalformedLine(
+                "protocol wireguard".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn service_config_parse_rejects_unknown_protocols() {
+        assert_eq!(
+            ServiceConfig::parse("protocol = commercial"),
+            Err(ServiceConfigParseError::InvalidProtocol(
+                "commercial".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn service_config_parse_rejects_unknown_hybrid_modes() {
+        assert_eq!(
+            ServiceConfig::parse("hybrid = mesh_with_tor"),
+            Err(ServiceConfigParseError::InvalidHybrid(
+                "mesh_with_tor".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn service_config_parse_rejects_unknown_circuit_policies() {
+        assert_eq!(
+            ServiceConfig::parse("circuit_policy = sometimes"),
+            Err(ServiceConfigParseError::InvalidCircuitPolicy(
+                "sometimes".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn service_config_parse_rejects_unknown_split_targets() {
+        assert_eq!(
+            ServiceConfig::parse("split_tunnel = ads.example.com sometimes"),
+            Err(ServiceConfigParseError::InvalidSplitTarget(
+                "sometimes".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn service_config_parse_rejects_unknown_chain_layers() {
+        assert_eq!(
+            ServiceConfig::parse("chain = tor satellite"),
+            Err(ServiceConfigParseError::InvalidChainLayer(
+                "satellite".to_string()
+            ))
+        );
     }
 }
