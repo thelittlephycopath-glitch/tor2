@@ -49,6 +49,11 @@ pub const EXPECTED_OPERATIONS: &[&str] = &[
     "automation_set_circuit_policy",
     "automation_set_split_tunnel",
     "automation_set_chain",
+    "automation_set_jitter",
+    "parse_blocklist",
+    "blocklist_decide",
+    "split_tunnel_decide",
+    "chain_steps",
 ];
 
 const WIRE_GUARD_SAMPLE: &str = "[Interface]\nPrivateKey = abc\nListenPort = 51820\nAddress = 10.0.0.1/24\n\n[Peer]\nPublicKey = def\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:1234\n";
@@ -261,6 +266,31 @@ pub fn run_all_with(iterations: usize) -> TimingReport {
             );
             a.set_chain(ChainSelection::new().tunnel(TunnelLayer::Vpn))
                 .expect("set_chain");
+        });
+        recorder.measure("automation_set_jitter", || {
+            let mut a = ServiceAutomation::new(
+                vec![wireguard_selection()],
+                HybridSelection::default_selection(),
+            );
+            a.set_jitter(0x1234).expect("set_jitter");
+        });
+
+        recorder.measure("parse_blocklist", || {
+            let mut list = crate::blocklist::Blocklist::new();
+            let _ = list.parse("0.0.0.0 ads.example.com\n127.0.0.1 tracker.example.net\n");
+        });
+        recorder.measure("blocklist_decide", || {
+            let mut list = crate::blocklist::Blocklist::new();
+            list.parse("0.0.0.0 ads.example.com\n");
+            let _ = list.decide("ads.example.com");
+        });
+        recorder.measure("split_tunnel_decide", || {
+            let selection = crate::split_tunnel::SplitTunnelSelection::new()
+                .rule("ads.example.com", crate::split_tunnel::SplitTarget::Direct);
+            let _ = selection.decide("ads.example.com");
+        });
+        recorder.measure("chain_steps", || {
+            let _ = crate::chain::ChainSelection::new().steps();
         });
     }
     recorder.report()

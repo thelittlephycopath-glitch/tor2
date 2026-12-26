@@ -22,6 +22,7 @@ pub mod features;
 pub mod hybrid;
 pub mod ipcp;
 pub mod isolation;
+pub mod jitter;
 pub mod l2tp;
 pub mod leak;
 pub mod mesh;
