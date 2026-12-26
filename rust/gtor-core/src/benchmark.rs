@@ -5,12 +5,14 @@
 //! allocates plus the timing samples.
 
 use crate::automation::ServiceAutomation;
+use crate::chain::{ChainSelection, TunnelLayer};
 use crate::circuit_policy::{CircuitPolicy, CircuitPolicySelection};
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 use crate::service::{
     service_for, ProtocolConfigSource, ProtocolService, ProtocolServiceSet, ServicePlan,
 };
+use crate::split_tunnel::{SplitTarget, SplitTunnelSelection};
 use crate::timing::{TimingRecorder, TimingReport};
 
 /// Default number of measured iterations per operation.
@@ -45,6 +47,8 @@ pub const EXPECTED_OPERATIONS: &[&str] = &[
     "automation_set_protocol",
     "automation_set_hybrid",
     "automation_set_circuit_policy",
+    "automation_set_split_tunnel",
+    "automation_set_chain",
 ];
 
 const WIRE_GUARD_SAMPLE: &str = "[Interface]\nPrivateKey = abc\nListenPort = 51820\nAddress = 10.0.0.1/24\n\n[Peer]\nPublicKey = def\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:1234\n";
@@ -239,6 +243,24 @@ pub fn run_all_with(iterations: usize) -> TimingReport {
                 force: true,
             })
             .expect("set_circuit_policy");
+        });
+        recorder.measure("automation_set_split_tunnel", || {
+            let mut a = ServiceAutomation::new(
+                vec![wireguard_selection()],
+                HybridSelection::default_selection(),
+            );
+            a.set_split_tunnel(
+                SplitTunnelSelection::new().rule("ads.example.com", SplitTarget::Direct),
+            )
+            .expect("set_split_tunnel");
+        });
+        recorder.measure("automation_set_chain", || {
+            let mut a = ServiceAutomation::new(
+                vec![wireguard_selection()],
+                HybridSelection::default_selection(),
+            );
+            a.set_chain(ChainSelection::new().tunnel(TunnelLayer::Vpn))
+                .expect("set_chain");
         });
     }
     recorder.report()

@@ -1,9 +1,11 @@
 //! Automatic service orchestration: reconciles desired selections with running services.
 
+use crate::chain::ChainSelection;
 use crate::circuit_policy::CircuitPolicySelection;
 use crate::hybrid::HybridSelection;
 use crate::protocol::ProtocolSelection;
 use crate::service::{ServiceError, ServicePlan};
+use crate::split_tunnel::SplitTunnelSelection;
 
 /// An automatic service controller that owns a desired selection and a
 /// ServicePlan, and starts/stops/reconfigures the plan automatically when the
@@ -13,6 +15,8 @@ pub struct ServiceAutomation {
     protocols: Vec<ProtocolSelection>,
     hybrid: HybridSelection,
     circuit_policy: CircuitPolicySelection,
+    split_tunnel: SplitTunnelSelection,
+    chain: ChainSelection,
     plan: ServicePlan,
     active: bool,
 }
@@ -31,6 +35,8 @@ impl ServiceAutomation {
             protocols,
             hybrid,
             circuit_policy,
+            split_tunnel: SplitTunnelSelection::new(),
+            chain: ChainSelection::new(),
             plan,
             active: false,
         }
@@ -50,6 +56,8 @@ impl ServiceAutomation {
             protocols,
             hybrid,
             circuit_policy,
+            split_tunnel: SplitTunnelSelection::new(),
+            chain: ChainSelection::new(),
             plan,
             active: false,
         }
@@ -109,8 +117,11 @@ impl ServiceAutomation {
         }
         self.protocols = protocols.into_iter().collect();
         self.hybrid = hybrid;
-        self.plan = ServicePlan::from_selections(self.protocols.iter().cloned(), self.hybrid)
-            .with_circuit_policy(self.circuit_policy);
+        let plan = ServicePlan::from_selections(self.protocols.iter().cloned(), self.hybrid)
+            .with_circuit_policy(self.circuit_policy)
+            .with_split_tunnel(self.split_tunnel.clone())
+            .with_chain(self.chain.clone());
+        self.plan = plan;
         if was_active {
             self.plan.start()?;
             self.active = true;
@@ -151,6 +162,37 @@ impl ServiceAutomation {
         let protocols = self.protocols.clone();
         self.reconfigure(protocols, self.hybrid)
     }
+
+    /// Updates the split tunnel selection and reconfigures the plan
+    /// automatically.
+    pub fn set_split_tunnel(
+        &mut self,
+        split_tunnel: SplitTunnelSelection,
+    ) -> Result<(), ServiceError> {
+        self.split_tunnel = split_tunnel;
+        let protocols = self.protocols.clone();
+        let hybrid = self.hybrid;
+        self.reconfigure(protocols, hybrid)
+    }
+
+    /// The split tunnel selection.
+    pub fn split_tunnel(&self) -> &SplitTunnelSelection {
+        &self.split_tunnel
+    }
+
+    /// Updates the chain selection and reconfigures the plan
+    /// automatically.
+    pub fn set_chain(&mut self, chain: ChainSelection) -> Result<(), ServiceError> {
+        self.chain = chain;
+        let protocols = self.protocols.clone();
+        let hybrid = self.hybrid;
+        self.reconfigure(protocols, hybrid)
+    }
+
+    /// The chain selection.
+    pub fn chain(&self) -> &ChainSelection {
+        &self.chain
+    }
 }
 
 #[cfg(test)]
@@ -160,6 +202,7 @@ mod tests {
     use crate::hybrid::{HybridMode, HybridService};
     use crate::protocol::VpnProtocol;
     use crate::service::ServiceLifecycle;
+    use crate::split_tunnel::{SplitTarget, SplitTunnelSelection};
 
     fn enabled(protocol: VpnProtocol) -> ProtocolSelection {
         ProtocolSelection {
@@ -370,6 +413,69 @@ mod tests {
             hybrid.mesh().expect("mesh service").status(),
             ServiceLifecycle::Started
         );
+    }
+
+    #[test]
+    fn set_split_tunnel_stores_selection_and_updates_plan() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::Tor)],
+            HybridSelection {
+                mode: HybridMode::TorOnly,
+            },
+        );
+        let selection = SplitTunnelSelection::new().rule("ads.example.com", SplitTarget::Direct);
+        assert_eq!(automation.set_split_tunnel(selection.clone()), Ok(()));
+        assert_eq!(automation.split_tunnel(), &selection);
+        assert_eq!(automation.plan().split_tunnel, selection);
+    }
+
+    #[test]
+    fn split_tunnel_is_preserved_across_reconfigure() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut automation = ServiceAutomation::new(vec![enabled(VpnProtocol::Tor)], hybrid);
+        let selection = SplitTunnelSelection::with_default(SplitTarget::Direct)
+            .rule("vpn.example", SplitTarget::Vpn);
+        assert_eq!(automation.set_split_tunnel(selection.clone()), Ok(()));
+        assert_eq!(
+            automation.reconfigure(vec![enabled(VpnProtocol::WireGuard)], hybrid),
+            Ok(())
+        );
+        assert_eq!(automation.plan().split_tunnel, selection);
+    }
+
+    #[test]
+    fn set_chain_stores_selection_and_updates_plan() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::Tor)],
+            HybridSelection {
+                mode: HybridMode::TorOnly,
+            },
+        );
+        let chain = ChainSelection::with_layers(vec![
+            crate::chain::TunnelLayer::Tor,
+            crate::chain::TunnelLayer::Vpn,
+        ]);
+        assert_eq!(automation.set_chain(chain.clone()), Ok(()));
+        assert_eq!(automation.chain(), &chain);
+        assert_eq!(automation.plan().chain, chain);
+    }
+
+    #[test]
+    fn chain_is_preserved_across_reconfigure() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut automation = ServiceAutomation::new(vec![enabled(VpnProtocol::Tor)], hybrid);
+        let chain = ChainSelection::new().transport(crate::chain::TransportStep::Bridge);
+        assert_eq!(automation.set_chain(chain.clone()), Ok(()));
+        assert_eq!(
+            automation.reconfigure(vec![enabled(VpnProtocol::WireGuard)], hybrid),
+            Ok(())
+        );
+        assert_eq!(automation.chain(), &chain);
+        assert_eq!(automation.plan().chain, chain);
     }
 
     #[test]
