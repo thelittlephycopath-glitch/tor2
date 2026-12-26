@@ -61,7 +61,7 @@ pub struct ParseStats {
 }
 
 /// A bounded blocklist.
-#[derive(Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Blocklist {
     rules: HashMap<String, Flags>,
 }
