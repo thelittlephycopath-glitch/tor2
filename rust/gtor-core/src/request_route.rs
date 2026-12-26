@@ -68,6 +68,11 @@ impl RequestRoutePolicy {
     }
 }
 
+impl Default for RequestRoutePolicy {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
