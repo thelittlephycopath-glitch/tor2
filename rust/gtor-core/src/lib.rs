@@ -30,5 +30,6 @@ pub mod overlay;
 pub mod protocol;
 pub mod recovery;
 pub mod service;
+pub mod split_tunnel;
 pub mod timing;
 pub mod wire_guard;

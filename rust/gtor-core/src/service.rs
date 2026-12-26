@@ -10,6 +10,7 @@
 use crate::circuit_policy::CircuitPolicySelection;
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
+use crate::split_tunnel::SplitTunnelSelection;
 
 /// A source of protocol configuration that identifies its VPN protocol.
 pub trait ProtocolConfigSource {
@@ -233,6 +234,8 @@ pub struct ServicePlan {
     pub set: ProtocolServiceSet,
     /// The hybrid service, present only in the `TorWithMesh` mode.
     pub hybrid: Option<HybridService>,
+    /// The split tunnel selection.
+    pub split_tunnel: SplitTunnelSelection,
 }
 
 impl ServicePlan {
@@ -254,6 +257,7 @@ impl ServicePlan {
         Self {
             set,
             hybrid: hybrid_service,
+            split_tunnel: SplitTunnelSelection::new(),
         }
     }
 
@@ -277,6 +281,15 @@ impl ServicePlan {
         Self {
             set: self.set.with_circuit_policy(circuit_policy),
             hybrid: self.hybrid.map(|h| h.with_circuit_policy(circuit_policy)),
+            split_tunnel: self.split_tunnel,
+        }
+    }
+
+    /// Applies a split tunnel selection to the plan.
+    pub fn with_split_tunnel(self, split_tunnel: SplitTunnelSelection) -> Self {
+        Self {
+            split_tunnel,
+            ..self
         }
     }
 
