@@ -10,7 +10,8 @@ use crate::circuit_policy::{CircuitPolicy, CircuitPolicySelection};
 use crate::hybrid::{HybridMode, HybridSelection, HybridService};
 use crate::protocol::{ProtocolSelection, VpnProtocol};
 use crate::service::{
-    service_for, ProtocolConfigSource, ProtocolService, ProtocolServiceSet, ServicePlan,
+    service_for, ProtocolConfigSource, ProtocolService, ProtocolServiceSet, ServiceConfig,
+    ServicePlan,
 };
 use crate::split_tunnel::{SplitTarget, SplitTunnelSelection};
 use crate::timing::{TimingRecorder, TimingReport};
@@ -54,6 +55,7 @@ pub const EXPECTED_OPERATIONS: &[&str] = &[
     "blocklist_decide",
     "split_tunnel_decide",
     "chain_steps",
+    "service_config_parse",
 ];
 
 const WIRE_GUARD_SAMPLE: &str = "[Interface]\nPrivateKey = abc\nListenPort = 51820\nAddress = 10.0.0.1/24\n\n[Peer]\nPublicKey = def\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:1234\n";
@@ -291,6 +293,11 @@ pub fn run_all_with(iterations: usize) -> TimingReport {
         });
         recorder.measure("chain_steps", || {
             let _ = crate::chain::ChainSelection::new().steps();
+        });
+
+        recorder.measure("service_config_parse", || {
+            let text = "protocol = wireguard\nhybrid = tor_only\n";
+            let _ = ServiceConfig::parse(text);
         });
     }
     recorder.report()

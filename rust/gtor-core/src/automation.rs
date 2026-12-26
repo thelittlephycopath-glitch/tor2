@@ -7,6 +7,37 @@ use crate::protocol::ProtocolSelection;
 use crate::service::{ServiceError, ServicePlan};
 use crate::split_tunnel::SplitTunnelSelection;
 
+/// An automatic restart policy: at most `max_attempts` automatic starts
+/// of an inactive plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AutoRestart {
+    max_attempts: u32,
+}
+
+impl AutoRestart {
+    /// Creates a policy that allows no automatic starts.
+    pub fn new() -> Self {
+        Self { max_attempts: 0 }
+    }
+
+    /// Creates a policy that allows at most `max_attempts` automatic
+    /// starts.
+    pub fn with_max_attempts(max_attempts: u32) -> Self {
+        Self { max_attempts }
+    }
+
+    /// The maximum number of automatic starts.
+    pub fn max_attempts(&self) -> u32 {
+        self.max_attempts
+    }
+}
+
+impl Default for AutoRestart {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// An automatic service controller that owns a desired selection and a
 /// ServicePlan, and starts/stops/reconfigures the plan automatically when the
 /// desired selections change.
@@ -20,6 +51,8 @@ pub struct ServiceAutomation {
     jitter_seed: Option<u64>,
     plan: ServicePlan,
     active: bool,
+    auto_restart: AutoRestart,
+    auto_restart_attempts: u32,
 }
 
 impl ServiceAutomation {
@@ -41,6 +74,8 @@ impl ServiceAutomation {
             jitter_seed: None,
             plan,
             active: false,
+            auto_restart: AutoRestart::new(),
+            auto_restart_attempts: 0,
         }
     }
 
@@ -63,6 +98,8 @@ impl ServiceAutomation {
             jitter_seed: None,
             plan,
             active: false,
+            auto_restart: AutoRestart::new(),
+            auto_restart_attempts: 0,
         }
     }
 
@@ -89,6 +126,43 @@ impl ServiceAutomation {
     /// Whether the controller has started its plan.
     pub fn is_active(&self) -> bool {
         self.active
+    }
+
+    /// Sets the automatic restart policy.
+    pub fn with_auto_restart(mut self, auto_restart: AutoRestart) -> Self {
+        self.auto_restart = auto_restart;
+        self
+    }
+
+    /// The automatic restart policy.
+    pub fn auto_restart(&self) -> &AutoRestart {
+        &self.auto_restart
+    }
+
+    /// The number of automatic starts performed so far.
+    pub fn auto_restart_attempts(&self) -> u32 {
+        self.auto_restart_attempts
+    }
+
+    /// Automatically starts the plan if the auto restart policy allows
+    /// it. Returns `Ok(true)` if the plan was started, `Ok(false)` if
+    /// the controller is already active or the policy allows no more
+    /// automatic starts.
+    pub fn maybe_auto_start(&mut self) -> Result<bool, ServiceError> {
+        if self.active {
+            return Ok(false);
+        }
+        if self.auto_restart_attempts >= self.auto_restart.max_attempts() {
+            return Ok(false);
+        }
+        match self.plan.start() {
+            Ok(()) => {
+                self.active = true;
+                self.auto_restart_attempts += 1;
+                Ok(true)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Starts the plan and marks the controller active.
@@ -540,5 +614,34 @@ mod tests {
         assert!(automation.plan().is_started());
         assert_eq!(automation.plan().jitter_seed(), Some(0x1234));
         assert_eq!(automation.plan().set.jitter_seed(), Some(0x1234));
+    }
+
+    #[test]
+    fn auto_restart_defaults_to_no_automatic_starts() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::WireGuard)],
+            HybridSelection::default_selection(),
+        );
+        assert_eq!(automation.maybe_auto_start(), Ok(false));
+        assert!(!automation.is_active());
+        assert_eq!(automation.auto_restart_attempts(), 0);
+    }
+
+    #[test]
+    fn maybe_auto_start_starts_once_up_to_the_policy_limit() {
+        let auto = AutoRestart::with_max_attempts(1);
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::WireGuard)],
+            HybridSelection::default_selection(),
+        )
+        .with_auto_restart(auto);
+        assert_eq!(automation.maybe_auto_start(), Ok(true));
+        assert!(automation.is_active());
+        assert_eq!(automation.maybe_auto_start(), Ok(false));
+        assert_eq!(automation.stop(), Ok(()));
+        assert!(!automation.is_active());
+        // The policy allowed only one automatic start.
+        assert_eq!(automation.maybe_auto_start(), Ok(false));
+        assert!(!automation.is_active());
     }
 }
