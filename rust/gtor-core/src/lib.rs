@@ -10,6 +10,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod automation;
 pub mod autonomy;
 pub mod blocklist;
 pub mod circuit_policy;

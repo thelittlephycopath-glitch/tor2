@@ -7,7 +7,7 @@
 
 use crate::circuit_policy::CircuitPolicySelection;
 use crate::protocol::{ProtocolSelection, VpnProtocol};
-use crate::service::{ProtocolService, ServiceError};
+use crate::service::{ProtocolService, ServiceError, ServiceLifecycle};
 
 /// The hybrid modes supported by the in-repo service layer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -166,6 +166,16 @@ impl HybridService {
         }
         self.tor.stop()
     }
+
+    /// Whether the Tor service is started and the mesh service, when
+    /// present, is started too.
+    pub fn is_started(&self) -> bool {
+        self.tor.status() == ServiceLifecycle::Started
+            && match &self.mesh {
+                Some(mesh) => mesh.status() == ServiceLifecycle::Started,
+                None => true,
+            }
+    }
 }
 
 #[cfg(test)]
@@ -272,6 +282,35 @@ mod tests {
         let mesh = service.mesh().expect("mesh service");
         assert_eq!(mesh.status(), crate::service::ServiceLifecycle::Stopped);
         assert_eq!(service.stop(), Err(ServiceError::NotStarted));
+    }
+
+    #[test]
+    fn is_started_tracks_tor_and_mesh_services() {
+        let mut service = HybridService::tor_with_mesh();
+        assert!(!service.is_started());
+        service.tor.enabled = true;
+        let mesh = service.mesh.as_mut().expect("mesh service");
+        mesh.enabled = true;
+        assert!(!service.is_started());
+        assert_eq!(service.start(), Ok(()));
+        assert!(service.is_started());
+        assert_eq!(service.stop(), Ok(()));
+        assert!(!service.is_started());
+
+        let mut tor_only = HybridService::from_selection(HybridSelection {
+            mode: HybridMode::TorOnly,
+        });
+        tor_only.tor.enabled = true;
+        assert_eq!(tor_only.start(), Ok(()));
+        assert!(tor_only.is_started());
+
+        service.tor.enabled = true;
+        let mesh = service.mesh.as_mut().expect("mesh service");
+        mesh.enabled = true;
+        assert_eq!(service.start(), Ok(()));
+        assert!(service.is_started());
+        assert_eq!(service.mesh.as_mut().expect("mesh service").stop(), Ok(()));
+        assert!(!service.is_started());
     }
 
     #[test]
