@@ -165,6 +165,7 @@ pub fn service_for(protocol: VpnProtocol) -> ProtocolService {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProtocolServiceSet {
     services: Vec<ProtocolService>,
+    jitter_seed: Option<u64>,
 }
 
 impl ProtocolServiceSet {
@@ -177,7 +178,31 @@ impl ProtocolServiceSet {
                 services.push(ProtocolService::from_selection(selection));
             }
         }
-        Self { services }
+        Self {
+            services,
+            jitter_seed: None,
+        }
+    }
+
+    /// Enables deterministic jitter with the given seed for start/stop
+    /// ordering.
+    pub fn with_jitter(mut self, seed: u64) -> Self {
+        self.jitter_seed = Some(seed);
+        self
+    }
+
+    /// The jitter seed, if any.
+    pub fn jitter_seed(&self) -> Option<u64> {
+        self.jitter_seed
+    }
+
+    /// The order in which services are started/stopped.
+    fn service_order(&self) -> Vec<usize> {
+        let len = self.services.len();
+        match self.jitter_seed {
+            None => (0..len).collect(),
+            Some(seed) => crate::jitter::shuffled_order(len, seed),
+        }
     }
 
     /// The number of services in the set.
@@ -200,18 +225,18 @@ impl ProtocolServiceSet {
         self.services.iter().find(|s| s.protocol == protocol)
     }
 
-    /// Start every service in the set.
+    /// Start every service in the set, in the configured order.
     pub fn start(&mut self) -> Result<(), ServiceError> {
-        for service in &mut self.services {
-            service.start()?;
+        for index in self.service_order() {
+            self.services[index].start()?;
         }
         Ok(())
     }
 
-    /// Stop every service in the set.
+    /// Stop every service in the set, in the configured order.
     pub fn stop(&mut self) -> Result<(), ServiceError> {
-        for service in &mut self.services {
-            service.stop()?;
+        for index in self.service_order() {
+            self.services[index].stop()?;
         }
         Ok(())
     }
@@ -224,6 +249,7 @@ impl ProtocolServiceSet {
                 .into_iter()
                 .map(|s| s.apply_circuit_policy(circuit_policy))
                 .collect(),
+            jitter_seed: self.jitter_seed,
         }
     }
 }
@@ -239,6 +265,8 @@ pub struct ServicePlan {
     pub split_tunnel: SplitTunnelSelection,
     /// The chain selection.
     pub chain: ChainSelection,
+    /// The deterministic jitter seed for service transition ordering, if any.
+    jitter_seed: Option<u64>,
 }
 
 impl ServicePlan {
@@ -262,7 +290,21 @@ impl ServicePlan {
             hybrid: hybrid_service,
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
+            jitter_seed: None,
         }
+    }
+
+    /// Enables deterministic jitter with the given seed and propagates it to
+    /// the service set.
+    pub fn with_jitter(mut self, seed: u64) -> Self {
+        self.jitter_seed = Some(seed);
+        self.set = self.set.with_jitter(seed);
+        self
+    }
+
+    /// The jitter seed, if any.
+    pub fn jitter_seed(&self) -> Option<u64> {
+        self.jitter_seed
     }
 
     /// Builds a plan from protocol config sources using the default
@@ -287,6 +329,7 @@ impl ServicePlan {
             hybrid: self.hybrid.map(|h| h.with_circuit_policy(circuit_policy)),
             split_tunnel: self.split_tunnel,
             chain: self.chain,
+            jitter_seed: self.jitter_seed,
         }
     }
 
@@ -825,5 +868,61 @@ mod tests {
         let plan = ServicePlan::from_configs(configs);
         assert_eq!(plan.set.get(VpnProtocol::Tor), None);
         assert!(plan.hybrid.is_none());
+    }
+
+    fn three_enabled_selections() -> Vec<ProtocolSelection> {
+        vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ]
+    }
+
+    #[test]
+    fn service_set_natural_order_without_jitter() {
+        let set = ProtocolServiceSet::from_selections(three_enabled_selections());
+        assert_eq!(set.service_order(), vec![0, 1, 2]);
+        assert_eq!(set.jitter_seed(), None);
+    }
+
+    #[test]
+    fn service_set_jitter_order_matches_shuffled_order() {
+        let set = ProtocolServiceSet::from_selections(three_enabled_selections()).with_jitter(1);
+        assert_eq!(set.jitter_seed(), Some(1));
+        assert_eq!(set.service_order(), crate::jitter::shuffled_order(3, 1));
+    }
+
+    #[test]
+    fn service_set_start_and_stop_with_jitter_touch_every_service() {
+        let mut set =
+            ProtocolServiceSet::from_selections(three_enabled_selections()).with_jitter(1);
+        assert_eq!(set.start(), Ok(()));
+        for service in set.iter() {
+            assert_eq!(service.status(), ServiceLifecycle::Started);
+        }
+        assert_eq!(set.stop(), Ok(()));
+        for service in set.iter() {
+            assert_eq!(service.status(), ServiceLifecycle::Stopped);
+        }
+    }
+
+    #[test]
+    fn service_plan_with_jitter_propagates_to_set() {
+        let plan = ServicePlan::from_selections(
+            three_enabled_selections(),
+            HybridSelection::default_selection(),
+        )
+        .with_jitter(9);
+        assert_eq!(plan.jitter_seed(), Some(9));
+        assert_eq!(plan.set.jitter_seed(), Some(9));
     }
 }

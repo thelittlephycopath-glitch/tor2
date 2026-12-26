@@ -49,6 +49,7 @@ pub const EXPECTED_OPERATIONS: &[&str] = &[
     "automation_set_circuit_policy",
     "automation_set_split_tunnel",
     "automation_set_chain",
+    "automation_set_jitter",
     "parse_blocklist",
     "blocklist_decide",
     "split_tunnel_decide",
@@ -265,6 +266,13 @@ pub fn run_all_with(iterations: usize) -> TimingReport {
             );
             a.set_chain(ChainSelection::new().tunnel(TunnelLayer::Vpn))
                 .expect("set_chain");
+        });
+        recorder.measure("automation_set_jitter", || {
+            let mut a = ServiceAutomation::new(
+                vec![wireguard_selection()],
+                HybridSelection::default_selection(),
+            );
+            a.set_jitter(0x1234).expect("set_jitter");
         });
 
         recorder.measure("parse_blocklist", || {

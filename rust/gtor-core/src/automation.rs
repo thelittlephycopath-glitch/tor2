@@ -17,6 +17,7 @@ pub struct ServiceAutomation {
     circuit_policy: CircuitPolicySelection,
     split_tunnel: SplitTunnelSelection,
     chain: ChainSelection,
+    jitter_seed: Option<u64>,
     plan: ServicePlan,
     active: bool,
 }
@@ -37,6 +38,7 @@ impl ServiceAutomation {
             circuit_policy,
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
+            jitter_seed: None,
             plan,
             active: false,
         }
@@ -58,6 +60,7 @@ impl ServiceAutomation {
             circuit_policy,
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
+            jitter_seed: None,
             plan,
             active: false,
         }
@@ -117,10 +120,13 @@ impl ServiceAutomation {
         }
         self.protocols = protocols.into_iter().collect();
         self.hybrid = hybrid;
-        let plan = ServicePlan::from_selections(self.protocols.iter().cloned(), self.hybrid)
+        let mut plan = ServicePlan::from_selections(self.protocols.iter().cloned(), self.hybrid)
             .with_circuit_policy(self.circuit_policy)
             .with_split_tunnel(self.split_tunnel.clone())
             .with_chain(self.chain.clone());
+        if let Some(seed) = self.jitter_seed {
+            plan = plan.with_jitter(seed);
+        }
         self.plan = plan;
         if was_active {
             self.plan.start()?;
@@ -192,6 +198,20 @@ impl ServiceAutomation {
     /// The chain selection.
     pub fn chain(&self) -> &ChainSelection {
         &self.chain
+    }
+
+    /// Sets the jitter seed for start/stop ordering and reconfigures
+    /// automatically.
+    pub fn set_jitter(&mut self, seed: u64) -> Result<(), ServiceError> {
+        self.jitter_seed = Some(seed);
+        let protocols = self.protocols.clone();
+        let hybrid = self.hybrid;
+        self.reconfigure(protocols, hybrid)
+    }
+
+    /// The jitter seed, if any.
+    pub fn jitter_seed(&self) -> Option<u64> {
+        self.jitter_seed
     }
 }
 
@@ -488,5 +508,37 @@ mod tests {
         );
         assert_eq!(automation.stop(), Err(ServiceError::NotStarted));
         assert!(!automation.is_active());
+    }
+
+    #[test]
+    fn set_jitter_stores_seed_and_updates_plan() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+            HybridSelection {
+                mode: HybridMode::TorOnly,
+            },
+        );
+        assert_eq!(automation.jitter_seed(), None);
+        assert_eq!(automation.set_jitter(0x1234), Ok(()));
+        assert_eq!(automation.jitter_seed(), Some(0x1234));
+        assert_eq!(automation.plan().jitter_seed(), Some(0x1234));
+        assert_eq!(automation.plan().set.jitter_seed(), Some(0x1234));
+    }
+
+    #[test]
+    fn set_jitter_while_active_keeps_plan_started() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+            HybridSelection {
+                mode: HybridMode::TorOnly,
+            },
+        );
+        assert_eq!(automation.start(), Ok(()));
+        assert!(automation.is_active());
+        assert_eq!(automation.set_jitter(0x1234), Ok(()));
+        assert!(automation.is_active());
+        assert!(automation.plan().is_started());
+        assert_eq!(automation.plan().jitter_seed(), Some(0x1234));
+        assert_eq!(automation.plan().set.jitter_seed(), Some(0x1234));
     }
 }
