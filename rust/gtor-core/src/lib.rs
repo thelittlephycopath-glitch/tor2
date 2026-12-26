@@ -10,7 +10,9 @@
 
 #![forbid(unsafe_code)]
 
+pub mod automation;
 pub mod autonomy;
+pub mod benchmark;
 pub mod blocklist;
 pub mod circuit_policy;
 pub mod cover_traffic;
@@ -28,4 +30,5 @@ pub mod overlay;
 pub mod protocol;
 pub mod recovery;
 pub mod service;
+pub mod timing;
 pub mod wire_guard;

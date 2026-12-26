@@ -1,0 +1,386 @@
+//! Automatic service orchestration: reconciles desired selections with running services.
+
+use crate::circuit_policy::CircuitPolicySelection;
+use crate::hybrid::HybridSelection;
+use crate::protocol::ProtocolSelection;
+use crate::service::{ServiceError, ServicePlan};
+
+/// An automatic service controller that owns a desired selection and a
+/// ServicePlan, and starts/stops/reconfigures the plan automatically when the
+/// desired selections change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ServiceAutomation {
+    protocols: Vec<ProtocolSelection>,
+    hybrid: HybridSelection,
+    circuit_policy: CircuitPolicySelection,
+    plan: ServicePlan,
+    active: bool,
+}
+
+impl ServiceAutomation {
+    /// Builds an inactive automation controller from the desired protocol and
+    /// hybrid selections, using the default circuit policy.
+    pub fn new(
+        protocols: impl IntoIterator<Item = ProtocolSelection>,
+        hybrid: HybridSelection,
+    ) -> Self {
+        let protocols: Vec<ProtocolSelection> = protocols.into_iter().collect();
+        let circuit_policy = CircuitPolicySelection::default_selection();
+        let plan = ServicePlan::from_selections(protocols.iter().cloned(), hybrid);
+        Self {
+            protocols,
+            hybrid,
+            circuit_policy,
+            plan,
+            active: false,
+        }
+    }
+
+    /// Builds an inactive automation controller with an explicit circuit
+    /// policy applied to the plan.
+    pub fn with_circuit_policy(
+        protocols: impl IntoIterator<Item = ProtocolSelection>,
+        hybrid: HybridSelection,
+        circuit_policy: CircuitPolicySelection,
+    ) -> Self {
+        let protocols: Vec<ProtocolSelection> = protocols.into_iter().collect();
+        let plan = ServicePlan::from_selections(protocols.iter().cloned(), hybrid)
+            .with_circuit_policy(circuit_policy);
+        Self {
+            protocols,
+            hybrid,
+            circuit_policy,
+            plan,
+            active: false,
+        }
+    }
+
+    /// The current service plan.
+    pub fn plan(&self) -> &ServicePlan {
+        &self.plan
+    }
+
+    /// The desired protocol selections.
+    pub fn protocols(&self) -> &[ProtocolSelection] {
+        &self.protocols
+    }
+
+    /// The desired hybrid selection.
+    pub fn hybrid_selection(&self) -> HybridSelection {
+        self.hybrid
+    }
+
+    /// The circuit policy applied to the services.
+    pub fn circuit_policy(&self) -> CircuitPolicySelection {
+        self.circuit_policy
+    }
+
+    /// Whether the controller has started its plan.
+    pub fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// Starts the plan and marks the controller active.
+    pub fn start(&mut self) -> Result<(), ServiceError> {
+        self.plan.start()?;
+        self.active = true;
+        Ok(())
+    }
+
+    /// Stops the plan and clears the active flag.
+    pub fn stop(&mut self) -> Result<(), ServiceError> {
+        self.plan.stop()?;
+        self.active = false;
+        Ok(())
+    }
+
+    /// Replaces the desired selections and automatically transitions the
+    /// plan: if active, the old plan is stopped before rebuilding and the new
+    /// plan is started; if inactive, only the NotStarted plan is rebuilt.
+    pub fn reconfigure(
+        &mut self,
+        protocols: impl IntoIterator<Item = ProtocolSelection>,
+        hybrid: HybridSelection,
+    ) -> Result<(), ServiceError> {
+        let was_active = self.active;
+        if was_active {
+            self.plan.stop()?;
+            self.active = false;
+        }
+        self.protocols = protocols.into_iter().collect();
+        self.hybrid = hybrid;
+        self.plan = ServicePlan::from_selections(self.protocols.iter().cloned(), self.hybrid)
+            .with_circuit_policy(self.circuit_policy);
+        if was_active {
+            self.plan.start()?;
+            self.active = true;
+        }
+        Ok(())
+    }
+
+    /// Replaces the stored selection for the same protocol (or appends it)
+    /// and reconfigures the plan automatically.
+    pub fn set_protocol(&mut self, selection: ProtocolSelection) -> Result<(), ServiceError> {
+        if let Some(existing) = self
+            .protocols
+            .iter_mut()
+            .find(|p| p.selected == selection.selected)
+        {
+            *existing = selection;
+        } else {
+            self.protocols.push(selection);
+        }
+        let protocols = self.protocols.clone();
+        self.reconfigure(protocols, self.hybrid)
+    }
+
+    /// Updates the stored hybrid selection and reconfigures the plan.
+    pub fn set_hybrid(&mut self, hybrid: HybridSelection) -> Result<(), ServiceError> {
+        self.hybrid = hybrid;
+        let protocols = self.protocols.clone();
+        self.reconfigure(protocols, hybrid)
+    }
+
+    /// Updates the circuit policy and reconfigures the plan so the policy
+    /// propagates to all services.
+    pub fn set_circuit_policy(
+        &mut self,
+        circuit_policy: CircuitPolicySelection,
+    ) -> Result<(), ServiceError> {
+        self.circuit_policy = circuit_policy;
+        let protocols = self.protocols.clone();
+        self.reconfigure(protocols, self.hybrid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::circuit_policy::CircuitPolicy;
+    use crate::hybrid::{HybridMode, HybridService};
+    use crate::protocol::VpnProtocol;
+    use crate::service::ServiceLifecycle;
+
+    fn enabled(protocol: VpnProtocol) -> ProtocolSelection {
+        ProtocolSelection {
+            selected: protocol,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn new_is_inactive_with_plan_reflecting_selections() {
+        let protocols = vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let automation = ServiceAutomation::new(protocols.clone(), hybrid);
+        assert!(!automation.is_active());
+        assert_eq!(automation.protocols(), protocols.as_slice());
+        assert_eq!(automation.hybrid_selection(), hybrid);
+        assert_eq!(
+            automation.circuit_policy(),
+            CircuitPolicySelection::default_selection()
+        );
+        assert!(automation.plan().set.get(VpnProtocol::Tor).is_some());
+        assert!(automation.plan().set.get(VpnProtocol::Mesh).is_some());
+        let hybrid_service = automation.plan().hybrid.as_ref().expect("hybrid service");
+        assert_eq!(hybrid_service.mode(), HybridMode::TorWithMesh);
+    }
+
+    #[test]
+    fn start_and_stop_manage_services_and_active_flag() {
+        let protocols = vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let mut automation = ServiceAutomation::new(protocols, hybrid);
+        assert_eq!(automation.start(), Ok(()));
+        assert!(automation.is_active());
+        assert!(automation.plan().is_started());
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Tor)
+                .map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        let hybrid_service: &HybridService =
+            automation.plan().hybrid.as_ref().expect("hybrid service");
+        assert!(hybrid_service.is_started());
+
+        assert_eq!(automation.stop(), Ok(()));
+        assert!(!automation.is_active());
+        assert!(!automation.plan().is_started());
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Tor)
+                .map(|s| s.status()),
+            Some(ServiceLifecycle::Stopped)
+        );
+        let hybrid_service = automation.plan().hybrid.as_ref().expect("hybrid service");
+        assert!(!hybrid_service.is_started());
+    }
+
+    #[test]
+    fn reconfigure_while_active_replaces_services() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut automation = ServiceAutomation::new(vec![enabled(VpnProtocol::WireGuard)], hybrid);
+        assert_eq!(automation.start(), Ok(()));
+        assert!(automation.plan().set.get(VpnProtocol::WireGuard).is_some());
+
+        assert_eq!(
+            automation.reconfigure(vec![enabled(VpnProtocol::Mesh)], hybrid),
+            Ok(())
+        );
+        assert!(automation.is_active());
+        assert!(automation.plan().set.get(VpnProtocol::WireGuard).is_none());
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Mesh)
+                .map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert!(automation.plan().is_started());
+    }
+
+    #[test]
+    fn reconfigure_while_inactive_rebuilds_not_started_plan() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut automation = ServiceAutomation::new(vec![enabled(VpnProtocol::WireGuard)], hybrid);
+        assert_eq!(
+            automation.reconfigure(vec![enabled(VpnProtocol::Mesh)], hybrid),
+            Ok(())
+        );
+        assert!(!automation.is_active());
+        assert!(automation.plan().set.get(VpnProtocol::WireGuard).is_none());
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Mesh)
+                .map(|s| s.status()),
+            Some(ServiceLifecycle::NotStarted)
+        );
+    }
+
+    #[test]
+    fn set_protocol_automatically_enables_and_starts_new_protocol_while_active() {
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut automation = ServiceAutomation::new(vec![enabled(VpnProtocol::Tor)], hybrid);
+        assert_eq!(automation.start(), Ok(()));
+        assert_eq!(automation.set_protocol(enabled(VpnProtocol::Mesh)), Ok(()));
+        assert!(automation.is_active());
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Tor)
+                .map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Mesh)
+                .map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert_eq!(automation.protocols().len(), 2);
+    }
+
+    #[test]
+    fn set_hybrid_switches_to_tor_with_mesh_while_active() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+            HybridSelection {
+                mode: HybridMode::TorOnly,
+            },
+        );
+        assert_eq!(automation.start(), Ok(()));
+        assert!(automation.plan().hybrid.is_none());
+        assert_eq!(
+            automation.set_hybrid(HybridSelection {
+                mode: HybridMode::TorWithMesh,
+            }),
+            Ok(())
+        );
+        assert_eq!(automation.hybrid_selection().mode, HybridMode::TorWithMesh);
+        assert!(automation.is_active());
+        let hybrid = automation.plan().hybrid.as_ref().expect("hybrid service");
+        assert!(hybrid.is_started());
+        assert_eq!(hybrid.tor().status(), ServiceLifecycle::Started);
+        assert_eq!(
+            hybrid.mesh().expect("mesh service").status(),
+            ServiceLifecycle::Started
+        );
+    }
+
+    #[test]
+    fn set_circuit_policy_propagates_to_set_and_hybrid_services() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+            HybridSelection {
+                mode: HybridMode::TorWithMesh,
+            },
+        );
+        assert_eq!(automation.start(), Ok(()));
+        let policy = CircuitPolicySelection {
+            policy: CircuitPolicy::NewCircuit,
+            force: true,
+        };
+        assert_eq!(automation.set_circuit_policy(policy), Ok(()));
+        assert_eq!(automation.circuit_policy(), policy);
+        assert!(automation.is_active());
+        assert!(automation.plan().is_started());
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Tor)
+                .map(|s| s.circuit_policy),
+            Some(policy)
+        );
+        assert_eq!(
+            automation
+                .plan()
+                .set
+                .get(VpnProtocol::Mesh)
+                .map(|s| s.circuit_policy),
+            Some(policy)
+        );
+        let hybrid = automation.plan().hybrid.as_ref().expect("hybrid service");
+        assert_eq!(hybrid.tor().circuit_policy, policy);
+        assert_eq!(hybrid.mesh().expect("mesh service").circuit_policy, policy);
+        assert!(hybrid.is_started());
+        assert_eq!(hybrid.tor().status(), ServiceLifecycle::Started);
+        assert_eq!(
+            hybrid.mesh().expect("mesh service").status(),
+            ServiceLifecycle::Started
+        );
+    }
+
+    #[test]
+    fn stop_on_already_stopped_plan_fails_closed() {
+        let mut automation = ServiceAutomation::new(
+            vec![enabled(VpnProtocol::WireGuard)],
+            HybridSelection {
+                mode: HybridMode::TorOnly,
+            },
+        );
+        assert_eq!(automation.stop(), Err(ServiceError::NotStarted));
+        assert!(!automation.is_active());
+    }
+}

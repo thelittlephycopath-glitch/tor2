@@ -8,5 +8,9 @@ license = "BSD-3-Clause"
 
 [dependencies]
 
+[[bench]]
+name = "service_bench"
+harness = false
+
 [profile.release]
 overflow-checks = true

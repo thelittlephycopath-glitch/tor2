@@ -178,6 +178,21 @@ impl ProtocolServiceSet {
         Self { services }
     }
 
+    /// The number of services in the set.
+    pub fn len(&self) -> usize {
+        self.services.len()
+    }
+
+    /// Whether the set contains no services.
+    pub fn is_empty(&self) -> bool {
+        self.services.is_empty()
+    }
+
+    /// Iterates over the services in the set.
+    pub fn iter(&self) -> std::slice::Iter<'_, ProtocolService> {
+        self.services.iter()
+    }
+
     /// The service for a protocol, if present.
     pub fn get(&self, protocol: VpnProtocol) -> Option<&ProtocolService> {
         self.services.iter().find(|s| s.protocol == protocol)
@@ -263,6 +278,38 @@ impl ServicePlan {
             set: self.set.with_circuit_policy(circuit_policy),
             hybrid: self.hybrid.map(|h| h.with_circuit_policy(circuit_policy)),
         }
+    }
+
+    /// Start every service in the set and then the hybrid service, if
+    /// present. Fails closed and propagates the first error.
+    pub fn start(&mut self) -> Result<(), ServiceError> {
+        self.set.start()?;
+        if let Some(hybrid) = &mut self.hybrid {
+            hybrid.start()?;
+        }
+        Ok(())
+    }
+
+    /// Stop the hybrid service, if present, and then every service in the
+    /// set. Fails closed and propagates the first error.
+    pub fn stop(&mut self) -> Result<(), ServiceError> {
+        if let Some(hybrid) = &mut self.hybrid {
+            hybrid.stop()?;
+        }
+        self.set.stop()
+    }
+
+    /// Whether every service in the set is started and the hybrid service,
+    /// when present, is started too.
+    pub fn is_started(&self) -> bool {
+        let hybrid_started = match &self.hybrid {
+            Some(hybrid) => hybrid.is_started(),
+            None => true,
+        };
+        self.set
+            .iter()
+            .all(|s| s.status() == ServiceLifecycle::Started)
+            && hybrid_started
     }
 }
 
@@ -548,6 +595,120 @@ mod tests {
         let plan = ServicePlan::from_selections(protocols, hybrid);
         assert!(plan.hybrid.is_none());
         assert!(plan.set.get(VpnProtocol::WireGuard).is_some());
+    }
+
+    #[test]
+    fn service_set_reports_len_is_empty_and_iterates_enabled_services() {
+        let empty = ProtocolServiceSet::from_selections(Vec::<ProtocolSelection>::new());
+        assert_eq!(empty.len(), 0);
+        assert!(empty.is_empty());
+        assert_eq!(empty.iter().count(), 0);
+
+        let selections = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: false,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::WireGuard,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let set = ProtocolServiceSet::from_selections(selections);
+        assert_eq!(set.len(), 2);
+        assert!(!set.is_empty());
+        let protocols: Vec<VpnProtocol> = set.iter().map(|s| s.protocol).collect();
+        assert_eq!(protocols, vec![VpnProtocol::WireGuard, VpnProtocol::Mesh]);
+    }
+
+    #[test]
+    fn service_plan_start_and_stop_without_hybrid() {
+        let protocols = vec![ProtocolSelection {
+            selected: VpnProtocol::WireGuard,
+            enabled: true,
+        }];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut plan = ServicePlan::from_selections(protocols, hybrid);
+        assert!(!plan.is_started());
+        assert_eq!(plan.start(), Ok(()));
+        assert!(plan.is_started());
+        assert_eq!(
+            plan.set.get(VpnProtocol::WireGuard).map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert_eq!(plan.start(), Err(ServiceError::AlreadyStarted));
+        assert_eq!(plan.stop(), Ok(()));
+        assert!(!plan.is_started());
+        assert_eq!(
+            plan.set.get(VpnProtocol::WireGuard).map(|s| s.status()),
+            Some(ServiceLifecycle::Stopped)
+        );
+    }
+
+    #[test]
+    fn service_plan_start_and_stop_with_hybrid() {
+        let protocols = vec![
+            ProtocolSelection {
+                selected: VpnProtocol::Tor,
+                enabled: true,
+            },
+            ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            },
+        ];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let mut plan = ServicePlan::from_selections(protocols, hybrid);
+        assert!(!plan.is_started());
+        assert_eq!(plan.start(), Ok(()));
+        assert!(plan.is_started());
+        assert_eq!(
+            plan.set.get(VpnProtocol::Tor).map(|s| s.status()),
+            Some(ServiceLifecycle::Started)
+        );
+        assert!(plan.hybrid.as_ref().expect("hybrid service").is_started());
+        assert_eq!(plan.stop(), Ok(()));
+        assert!(!plan.is_started());
+        assert_eq!(
+            plan.set.get(VpnProtocol::Tor).map(|s| s.status()),
+            Some(ServiceLifecycle::Stopped)
+        );
+        assert!(!plan.hybrid.as_ref().expect("hybrid service").is_started());
+    }
+
+    #[test]
+    fn service_plan_stop_fails_closed_when_not_started() {
+        let protocols = vec![ProtocolSelection {
+            selected: VpnProtocol::WireGuard,
+            enabled: true,
+        }];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorOnly,
+        };
+        let mut plan = ServicePlan::from_selections(protocols, hybrid);
+        assert_eq!(plan.stop(), Err(ServiceError::NotStarted));
+        assert!(!plan.is_started());
+    }
+
+    #[test]
+    fn service_plan_start_fails_closed_when_hybrid_tor_is_not_enabled() {
+        let protocols = vec![ProtocolSelection {
+            selected: VpnProtocol::Mesh,
+            enabled: true,
+        }];
+        let hybrid = HybridSelection {
+            mode: HybridMode::TorWithMesh,
+        };
+        let mut plan = ServicePlan::from_selections(protocols, hybrid);
+        assert_eq!(plan.start(), Err(ServiceError::ProtocolNotEnabled));
     }
 
     #[test]
