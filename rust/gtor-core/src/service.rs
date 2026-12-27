@@ -396,6 +396,8 @@ pub enum ServiceConfigParseError {
     InvalidSplitTarget(String),
     /// A chain layer is not recognized.
     InvalidChainLayer(String),
+    /// A jitter seed is not a valid unsigned integer.
+    InvalidJitterSeed(String),
 }
 
 /// A declarative service configuration: protocol selections, a hybrid
@@ -408,6 +410,7 @@ pub struct ServiceConfig {
     pub circuit_policy: CircuitPolicySelection,
     pub split_tunnel: SplitTunnelSelection,
     pub chain: ChainSelection,
+    pub jitter_seed: Option<u64>,
 }
 
 /// Parses a protocol wire label into a [`VpnProtocol`].
@@ -433,6 +436,7 @@ impl ServiceConfig {
             circuit_policy: CircuitPolicySelection::default_selection(),
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
+            jitter_seed: None,
         };
         for raw in text.lines() {
             let line = raw.trim();
@@ -512,18 +516,39 @@ impl ServiceConfig {
                         config.chain = ChainSelection::with_layers(layers);
                     }
                 }
+                "jitter" => {
+                    let raw = value.trim();
+                    let parsed = if let Some(hex) =
+                        raw.strip_prefix("0x").or_else(|| raw.strip_prefix("0X"))
+                    {
+                        u64::from_str_radix(hex, 16)
+                    } else {
+                        raw.parse::<u64>()
+                    };
+                    match parsed {
+                        Ok(seed) => config.jitter_seed = Some(seed),
+                        Err(_) => {
+                            return Err(ServiceConfigParseError::InvalidJitterSeed(raw.to_string()))
+                        }
+                    }
+                }
                 _ => return Err(ServiceConfigParseError::UnknownKey(key.trim().to_string())),
             }
         }
         Ok(config)
     }
 
-    /// Builds a ServicePlan from the config.
+    /// Builds a ServicePlan from the config. When `jitter_seed` is set the
+    /// plan enables deterministic transition ordering with that seed.
     pub fn into_plan(self) -> ServicePlan {
-        ServicePlan::from_selections(self.protocols, self.hybrid)
+        let plan = ServicePlan::from_selections(self.protocols, self.hybrid)
             .with_circuit_policy(self.circuit_policy)
             .with_split_tunnel(self.split_tunnel)
-            .with_chain(self.chain)
+            .with_chain(self.chain);
+        match self.jitter_seed {
+            Some(seed) => plan.with_jitter(seed),
+            None => plan,
+        }
     }
 }
 
@@ -1172,5 +1197,39 @@ chain = tor vpn
     fn service_config_parse_keeps_the_default_chain_when_no_layers_are_given() {
         let config = ServiceConfig::parse("chain =\n").expect("valid config");
         assert_eq!(config.chain.steps().len(), 1);
+    }
+
+    #[test]
+    fn service_config_parse_reads_and_propagates_jitter_seeds() {
+        let decimal = ServiceConfig::parse("jitter = 42\n").expect("valid config");
+        assert_eq!(decimal.jitter_seed, Some(42));
+        let plan = decimal.into_plan();
+        assert_eq!(plan.jitter_seed(), Some(42));
+        assert_eq!(plan.set.jitter_seed(), Some(42));
+
+        let hex = ServiceConfig::parse("jitter = 0x1f\n").expect("valid config");
+        assert_eq!(hex.jitter_seed, Some(0x1f));
+
+        let default = ServiceConfig::parse("protocol = tor\n").expect("valid config");
+        assert_eq!(default.jitter_seed, None);
+        assert_eq!(default.into_plan().jitter_seed(), None);
+    }
+
+    #[test]
+    fn service_config_parse_rejects_an_invalid_jitter_seed() {
+        assert_eq!(
+            ServiceConfig::parse("jitter = nope\n"),
+            Err(ServiceConfigParseError::InvalidJitterSeed(
+                "nope".to_string()
+            ))
+        );
+        assert_eq!(
+            ServiceConfig::parse("jitter = -1\n"),
+            Err(ServiceConfigParseError::InvalidJitterSeed("-1".to_string()))
+        );
+        assert_eq!(
+            ServiceConfig::parse("jitter = 0x\n"),
+            Err(ServiceConfigParseError::InvalidJitterSeed("0x".to_string()))
+        );
     }
 }
