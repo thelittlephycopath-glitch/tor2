@@ -5,7 +5,7 @@ package org.torproject.vpn.features
  * `null` means "no custom DNS" (use the default).
  */
 class CustomDnsSelection private constructor(
-    val server: String?,
+    val server: String?
 ) {
     companion object {
         fun new(): CustomDnsSelection = CustomDnsSelection(null)

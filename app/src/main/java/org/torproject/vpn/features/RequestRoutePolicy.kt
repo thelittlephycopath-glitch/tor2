@@ -9,12 +9,12 @@ data class Request(val app: String, val host: String)
 enum class RequestRoute {
     BLOCKED,
     DIRECT,
-    THROUGH_VPN,
+    THROUGH_VPN
 }
 
 class RequestRoutePolicy private constructor(
     private val blocklist: Blocklist,
-    private val splitTunnel: SplitTunnelSelection,
+    private val splitTunnel: SplitTunnelSelection
 ) {
     companion object {
         fun new(): RequestRoutePolicy = RequestRoutePolicy(Blocklist(), SplitTunnelSelection.new())

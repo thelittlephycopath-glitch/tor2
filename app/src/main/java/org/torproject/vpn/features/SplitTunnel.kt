@@ -7,12 +7,12 @@ package org.torproject.vpn.features
  */
 enum class SplitTarget {
     Vpn,
-    Direct,
+    Direct
 }
 
 class SplitTunnelSelection private constructor(
     val defaultTarget: SplitTarget,
-    val rules: List<Pair<String, SplitTarget>>,
+    val rules: List<Pair<String, SplitTarget>>
 ) {
     companion object {
         fun new(): SplitTunnelSelection = SplitTunnelSelection(SplitTarget.Vpn, emptyList())
@@ -32,8 +32,11 @@ class SplitTunnelSelection private constructor(
         var best: Pair<String, SplitTarget>? = null
         for ((domain, target) in rules) {
             val lower = domain.lowercase()
-            if (normalized.endsWith(".$lower") && (best == null || lower.length > best!!.first.length)) {
-                best = Pair(domain, target)
+            if (normalized.endsWith(".$lower")) {
+                val bestLength = best?.first?.length ?: 0
+                if (best == null || lower.length > bestLength) {
+                    best = Pair(domain, target)
+                }
             }
         }
         return best?.second ?: defaultTarget
