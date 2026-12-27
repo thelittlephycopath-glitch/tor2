@@ -267,6 +267,8 @@ pub struct ServicePlan {
     pub chain: ChainSelection,
     /// The deterministic jitter seed for service transition ordering, if any.
     jitter_seed: Option<u64>,
+    /// Whether the jitter seed rotates after every transition.
+    rotate_jitter_seed: bool,
 }
 
 impl ServicePlan {
@@ -291,6 +293,7 @@ impl ServicePlan {
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
             jitter_seed: None,
+            rotate_jitter_seed: false,
         }
     }
 
@@ -305,6 +308,20 @@ impl ServicePlan {
     /// The jitter seed, if any.
     pub fn jitter_seed(&self) -> Option<u64> {
         self.jitter_seed
+    }
+
+    /// Enables rotation of the jitter seed after every transition.
+    ///
+    /// The seed advances deterministically on the next transition; a
+    /// rotation without a seed has no effect.
+    pub fn with_jitter_rotation(mut self) -> Self {
+        self.rotate_jitter_seed = true;
+        self
+    }
+
+    /// Whether the jitter seed rotates after every transition.
+    pub fn jitter_rotation_enabled(&self) -> bool {
+        self.rotate_jitter_seed
     }
 
     /// Builds a plan from protocol config sources using the default
@@ -330,6 +347,7 @@ impl ServicePlan {
             split_tunnel: self.split_tunnel,
             chain: self.chain,
             jitter_seed: self.jitter_seed,
+            rotate_jitter_seed: self.rotate_jitter_seed,
         }
     }
 
@@ -398,6 +416,8 @@ pub enum ServiceConfigParseError {
     InvalidChainLayer(String),
     /// A jitter seed is not a valid unsigned integer.
     InvalidJitterSeed(String),
+    /// A jitter rotation flag is not a boolean literal.
+    InvalidJitterRotation(String),
 }
 
 /// A declarative service configuration: protocol selections, a hybrid
@@ -411,6 +431,7 @@ pub struct ServiceConfig {
     pub split_tunnel: SplitTunnelSelection,
     pub chain: ChainSelection,
     pub jitter_seed: Option<u64>,
+    pub rotate_jitter: bool,
 }
 
 /// Parses a protocol wire label into a [`VpnProtocol`].
@@ -437,6 +458,7 @@ impl ServiceConfig {
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
             jitter_seed: None,
+            rotate_jitter: false,
         };
         for raw in text.lines() {
             let line = raw.trim();
@@ -532,6 +554,15 @@ impl ServiceConfig {
                         }
                     }
                 }
+                "rotate_jitter" => match value.trim() {
+                    "true" => config.rotate_jitter = true,
+                    "false" => config.rotate_jitter = false,
+                    other => {
+                        return Err(ServiceConfigParseError::InvalidJitterRotation(
+                            other.to_string(),
+                        ))
+                    }
+                },
                 _ => return Err(ServiceConfigParseError::UnknownKey(key.trim().to_string())),
             }
         }
@@ -541,14 +572,17 @@ impl ServiceConfig {
     /// Builds a ServicePlan from the config. When `jitter_seed` is set the
     /// plan enables deterministic transition ordering with that seed.
     pub fn into_plan(self) -> ServicePlan {
-        let plan = ServicePlan::from_selections(self.protocols, self.hybrid)
+        let mut plan = ServicePlan::from_selections(self.protocols, self.hybrid)
             .with_circuit_policy(self.circuit_policy)
             .with_split_tunnel(self.split_tunnel)
             .with_chain(self.chain);
-        match self.jitter_seed {
-            Some(seed) => plan.with_jitter(seed),
-            None => plan,
+        if let Some(seed) = self.jitter_seed {
+            plan = plan.with_jitter(seed);
         }
+        if self.rotate_jitter {
+            plan = plan.with_jitter_rotation();
+        }
+        plan
     }
 }
 
@@ -1231,5 +1265,42 @@ chain = tor vpn
             ServiceConfig::parse("jitter = 0x\n"),
             Err(ServiceConfigParseError::InvalidJitterSeed("0x".to_string()))
         );
+    }
+
+    #[test]
+    fn service_config_parse_reads_and_applies_jitter_rotation() {
+        let config = ServiceConfig::parse("rotate_jitter = true\n").expect("valid config");
+        assert!(config.rotate_jitter);
+        let plan = config.into_plan();
+        assert!(plan.jitter_rotation_enabled());
+
+        let off = ServiceConfig::parse("rotate_jitter = false\n").expect("valid config");
+        assert!(!off.rotate_jitter);
+        assert!(!off.into_plan().jitter_rotation_enabled());
+
+        let default = ServiceConfig::parse("protocol = tor\n").expect("valid config");
+        assert!(!default.rotate_jitter);
+
+        let both =
+            ServiceConfig::parse("jitter = 5\nrotate_jitter = true\n").expect("valid config");
+        assert!(both.rotate_jitter);
+        let plan = both.into_plan();
+        assert_eq!(plan.jitter_seed(), Some(5));
+        assert!(plan.jitter_rotation_enabled());
+
+        assert_eq!(
+            ServiceConfig::parse("rotate_jitter = yes\n"),
+            Err(ServiceConfigParseError::InvalidJitterRotation(
+                "yes".to_string()
+            ))
+        );
+    }
+
+    #[test]
+    fn plan_with_jitter_rotation_enables_rotation() {
+        let plan = ServicePlan::from_selections(Vec::new(), HybridSelection::default_selection());
+        assert!(!plan.jitter_rotation_enabled());
+        let rotated = plan.with_jitter_rotation();
+        assert!(rotated.jitter_rotation_enabled());
     }
 }
