@@ -49,6 +49,7 @@ pub struct ServiceAutomation {
     split_tunnel: SplitTunnelSelection,
     chain: ChainSelection,
     jitter_seed: Option<u64>,
+    rotate_jitter_seed: bool,
     plan: ServicePlan,
     active: bool,
     auto_restart: AutoRestart,
@@ -72,6 +73,7 @@ impl ServiceAutomation {
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
             jitter_seed: None,
+            rotate_jitter_seed: false,
             plan,
             active: false,
             auto_restart: AutoRestart::new(),
@@ -96,6 +98,7 @@ impl ServiceAutomation {
             split_tunnel: SplitTunnelSelection::new(),
             chain: ChainSelection::new(),
             jitter_seed: None,
+            rotate_jitter_seed: false,
             plan,
             active: false,
             auto_restart: AutoRestart::new(),
@@ -200,6 +203,9 @@ impl ServiceAutomation {
             .with_chain(self.chain.clone());
         if let Some(seed) = self.jitter_seed {
             plan = plan.with_jitter(seed);
+            if self.rotate_jitter_seed {
+                self.jitter_seed = Some(crate::jitter::Rng::new(seed).next_u64());
+            }
         }
         self.plan = plan;
         if was_active {
@@ -286,6 +292,22 @@ impl ServiceAutomation {
     /// The jitter seed, if any.
     pub fn jitter_seed(&self) -> Option<u64> {
         self.jitter_seed
+    }
+
+    /// Enables rotating the jitter seed after every reconfigure.
+    ///
+    /// The next reconfigure derives a fresh seed from the current one, so
+    /// repeated reconfigures do not reuse the same service transition order.
+    /// The rotation is deterministic: the same initial seed yields the same
+    /// sequence of seeds.
+    pub fn with_jitter_rotation(mut self) -> Self {
+        self.rotate_jitter_seed = true;
+        self
+    }
+
+    /// Whether the jitter seed rotates on every reconfigure.
+    pub fn jitter_rotation_enabled(&self) -> bool {
+        self.rotate_jitter_seed
     }
 }
 
@@ -643,5 +665,58 @@ mod tests {
         // The policy allowed only one automatic start.
         assert_eq!(automation.maybe_auto_start(), Ok(false));
         assert!(!automation.is_active());
+    }
+
+    #[test]
+    fn jitter_rotation_advances_the_seed_on_each_reconfigure() {
+        let protocols = vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)];
+        let mut automation =
+            ServiceAutomation::new(protocols, HybridSelection::default_selection())
+                .with_jitter_rotation();
+        assert!(automation.jitter_rotation_enabled());
+        automation
+            .reconfigure(
+                vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+                HybridSelection::default_selection(),
+            )
+            .expect("reconfigure without seed keeps no seed");
+        assert_eq!(automation.jitter_seed(), None);
+        automation.set_jitter(123).expect("set_jitter");
+        let first = automation
+            .jitter_seed()
+            .expect("rotated seed after set_jitter");
+        assert_eq!(first, crate::jitter::Rng::new(123).next_u64());
+        assert_eq!(
+            automation.plan().set.jitter_seed(),
+            Some(123),
+            "plan uses the seed that was just set"
+        );
+        automation
+            .reconfigure(
+                vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+                HybridSelection::default_selection(),
+            )
+            .expect("reconfigure");
+        let second = automation.jitter_seed().expect("rotated seed");
+        assert_ne!(first, second);
+        assert_eq!(second, crate::jitter::Rng::new(first).next_u64());
+        assert_eq!(automation.plan().set.jitter_seed(), Some(first));
+    }
+
+    #[test]
+    fn jitter_rotation_is_off_by_default_and_does_not_change_seed() {
+        let protocols = vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)];
+        let mut automation =
+            ServiceAutomation::new(protocols, HybridSelection::default_selection());
+        assert!(!automation.jitter_rotation_enabled());
+        automation.set_jitter(55).expect("set_jitter");
+        automation
+            .reconfigure(
+                vec![enabled(VpnProtocol::Tor), enabled(VpnProtocol::Mesh)],
+                HybridSelection::default_selection(),
+            )
+            .expect("reconfigure");
+        assert_eq!(automation.jitter_seed(), Some(55));
+        assert_eq!(automation.plan().set.jitter_seed(), Some(55));
     }
 }

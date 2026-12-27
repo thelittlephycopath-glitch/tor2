@@ -280,6 +280,60 @@ impl CoverTrafficPolicyPlanner {
     }
 }
 
+/// Deterministic seeded interval schedule for opt-in cover traffic.
+///
+/// The schedule only emits recommended gaps between cover-traffic
+/// opportunities; it never sends traffic and has no default-on path. A
+/// caller must still apply [`CoverTrafficPolicyPlanner`] and explicit user
+/// opt-in. Intervals are uniformly sampled in `min_interval_millis..
+/// =max_interval_millis` from a splitmix64 stream seeded by the caller.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoverTrafficIntervalSchedule {
+    min_interval_millis: u64,
+    max_interval_millis: u64,
+    rng: crate::jitter::Rng,
+    emitted: u64,
+}
+
+impl CoverTrafficIntervalSchedule {
+    /// Builds a schedule. Returns `None` when `min_interval_millis` is zero
+    /// or `max_interval_millis` is below `min_interval_millis`.
+    pub fn new(min_interval_millis: u64, max_interval_millis: u64, seed: u64) -> Option<Self> {
+        if min_interval_millis == 0 || max_interval_millis < min_interval_millis {
+            return None;
+        }
+        Some(Self {
+            min_interval_millis,
+            max_interval_millis,
+            rng: crate::jitter::Rng::new(seed),
+            emitted: 0,
+        })
+    }
+
+    /// The inclusive interval bounds in milliseconds.
+    pub fn bounds(&self) -> (u64, u64) {
+        (self.min_interval_millis, self.max_interval_millis)
+    }
+
+    /// The number of intervals emitted so far.
+    pub fn emitted(&self) -> u64 {
+        self.emitted
+    }
+
+    /// Emits the next interval in milliseconds, always within the bounds.
+    pub fn next_interval_millis(&mut self) -> u64 {
+        self.emitted += 1;
+        self.rng
+            .next_in_range(self.min_interval_millis, self.max_interval_millis)
+    }
+
+    /// Resets the schedule to a new seed and zero emitted intervals.
+    pub fn reset(&mut self, seed: u64) {
+        self.rng = crate::jitter::Rng::new(seed);
+        self.emitted = 0;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,5 +639,41 @@ mod tests {
             CoverTrafficDecisionReason::BudgetExhausted
         );
         assert_eq!(exhausted.remaining_budget_mb, 0);
+    }
+
+    #[test]
+    fn interval_schedule_rejects_invalid_bounds() {
+        assert!(CoverTrafficIntervalSchedule::new(0, 10, 1).is_none());
+        assert!(CoverTrafficIntervalSchedule::new(10, 9, 1).is_none());
+        assert!(CoverTrafficIntervalSchedule::new(10, 10, 1).is_some());
+    }
+
+    #[test]
+    fn interval_schedule_emits_bounded_deterministic_intervals() {
+        let mut a = CoverTrafficIntervalSchedule::new(50, 250, 99).expect("schedule");
+        let mut b = CoverTrafficIntervalSchedule::new(50, 250, 99).expect("schedule");
+        assert_eq!(a.bounds(), (50, 250));
+        let mut saw_non_min = false;
+        for index in 1..=64 {
+            let value = a.next_interval_millis();
+            assert!((50..=250).contains(&value));
+            assert_eq!(value, b.next_interval_millis());
+            assert_eq!(a.emitted(), index);
+            saw_non_min |= value > 50;
+        }
+        assert!(saw_non_min);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn interval_schedule_reset_replays_the_seeded_stream() {
+        let mut schedule = CoverTrafficIntervalSchedule::new(10, 100, 5).expect("schedule");
+        let first: Vec<u64> = (0..8).map(|_| schedule.next_interval_millis()).collect();
+        schedule.reset(5);
+        let replayed: Vec<u64> = (0..8).map(|_| schedule.next_interval_millis()).collect();
+        assert_eq!(first, replayed);
+        schedule.reset(6);
+        let other: Vec<u64> = (0..8).map(|_| schedule.next_interval_millis()).collect();
+        assert_ne!(first, other);
     }
 }
