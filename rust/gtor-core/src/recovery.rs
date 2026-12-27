@@ -59,6 +59,34 @@ impl RecoveryBackoffPolicy {
         }
         Some(delay)
     }
+
+    /// Returns a deterministic jittered delay bounded to
+    /// `[base, min(maximum, base + base * spread_permille / 1000)]`.
+    ///
+    /// The bound is never loosened: jitter only adds a bounded delay on top
+    /// of the exponential backoff and never exceeds `maximum_delay_millis`.
+    /// Zero spread or a saturated backoff returns the plain backoff delay.
+    pub fn jittered_delay_before_attempt(
+        &self,
+        attempt: u32,
+        seed: u64,
+        spread_permille: u32,
+    ) -> Option<u64> {
+        let base = self.delay_before_attempt(attempt)?;
+        if spread_permille == 0 || base >= self.maximum_delay_millis {
+            return Some(base);
+        }
+        let headroom = self.maximum_delay_millis - base;
+        let scaled = u128::from(base) * u128::from(spread_permille) / 1_000;
+        let span = scaled.min(u128::from(headroom)) as u64;
+        if span == 0 {
+            return Some(base);
+        }
+        let mut rng =
+            crate::jitter::Rng::new(seed ^ u64::from(attempt).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let offset = rng.next_in_range(0, span);
+        Some(base.saturating_add(offset).min(self.maximum_delay_millis))
+    }
 }
 
 /// A single bounded reconnect decision.
@@ -80,6 +108,64 @@ pub fn rotate_bridge_lines(lines: &[String]) -> Vec<String> {
     let mut rotated = lines[1..].to_vec();
     rotated.push(lines[0].clone());
     rotated
+}
+
+/// Rotates bridge lines with a seeded Fisher-Yates permutation.
+///
+/// Lists with fewer than two lines are unchanged. The result is always a
+/// permutation of the input, deterministic for a given seed, and still keeps
+/// retries from repeatedly starting with the same fixed order.
+pub fn shuffled_bridge_lines(lines: &[String], seed: u64) -> Vec<String> {
+    if lines.len() < 2 {
+        return lines.to_vec();
+    }
+    let order = crate::jitter::shuffled_order(lines.len(), seed);
+    order
+        .into_iter()
+        .map(|index| lines[index].clone())
+        .collect()
+}
+
+/// Jittered variant of [`plan_automatic_recovery`].
+///
+/// With `seed = None` this is identical to [`plan_automatic_recovery`].
+/// With `Some(seed)`, the retry delay receives bounded seeded jitter and
+/// bridge lines are rotated by a seeded permutation rather than a fixed
+/// first-to-last rotation.
+pub fn plan_automatic_recovery_jittered(
+    enabled: bool,
+    attempts_so_far: u32,
+    manual_bridge_lines: &[String],
+    backoff_policy: &RecoveryBackoffPolicy,
+    seed: Option<u64>,
+    spread_permille: u32,
+) -> Option<AutomaticRecoveryPlan> {
+    if !enabled {
+        return None;
+    }
+    let next_attempt = attempts_so_far.checked_add(1)?;
+    let delay_millis = match seed {
+        Some(seed) => {
+            backoff_policy.jittered_delay_before_attempt(next_attempt, seed, spread_permille)?
+        }
+        None => backoff_policy.delay_before_attempt(next_attempt)?,
+    };
+    let rotated_bridge_lines = if manual_bridge_lines.len() > 1 {
+        Some(match seed {
+            Some(seed) => shuffled_bridge_lines(
+                manual_bridge_lines,
+                seed ^ u64::from(next_attempt).wrapping_mul(0xD6E8_FEB8_6659_FD93),
+            ),
+            None => rotate_bridge_lines(manual_bridge_lines),
+        })
+    } else {
+        None
+    };
+    Some(AutomaticRecoveryPlan {
+        next_attempt,
+        delay_millis,
+        rotated_bridge_lines,
+    })
 }
 
 /// Decides whether the opt-in automatic recovery path may schedule another attempt.
@@ -224,5 +310,102 @@ mod tests {
     fn single_line_lists_are_not_rotated() {
         let plan = plan_automatic_recovery(true, 0, &["only".to_owned()], &policy()).unwrap();
         assert!(plan.rotated_bridge_lines.is_none());
+    }
+
+    // Jittered recovery ----------------------------------------------------
+
+    #[test]
+    fn jittered_delay_stays_within_the_bounded_headroom() {
+        let policy = RecoveryBackoffPolicy::new(1_000, 5_000, 6).unwrap();
+        for seed in 0..64 {
+            for attempt in 1..=6 {
+                let base = policy.delay_before_attempt(attempt).unwrap();
+                let delay = policy
+                    .jittered_delay_before_attempt(attempt, seed, 250)
+                    .unwrap();
+                assert!(delay >= base, "delay {delay} fell below base {base}");
+                assert!(delay <= 5_000);
+                assert!(delay <= base + base / 4);
+            }
+        }
+    }
+
+    #[test]
+    fn zero_spread_and_saturated_backoff_match_plain_backoff() {
+        let policy = RecoveryBackoffPolicy::new(1_000, 5_000, 6).unwrap();
+        assert_eq!(
+            policy.jittered_delay_before_attempt(2, 9, 0),
+            policy.delay_before_attempt(2)
+        );
+        assert_eq!(
+            policy.jittered_delay_before_attempt(4, 9, 250),
+            policy.delay_before_attempt(4)
+        );
+        assert_eq!(policy.jittered_delay_before_attempt(0, 9, 250), None);
+        assert_eq!(policy.jittered_delay_before_attempt(7, 9, 250), None);
+    }
+
+    #[test]
+    fn jittered_delay_is_deterministic_and_seed_sensitive() {
+        let policy = RecoveryBackoffPolicy::new(1_000, 60_000, 6).unwrap();
+        let same_a = policy.jittered_delay_before_attempt(3, 17, 500);
+        let same_b = policy.jittered_delay_before_attempt(3, 17, 500);
+        assert_eq!(same_a, same_b);
+        let mut saw_difference = false;
+        for seed in 0..32 {
+            if policy.jittered_delay_before_attempt(3, seed, 500) != same_a {
+                saw_difference = true;
+                break;
+            }
+        }
+        assert!(saw_difference);
+    }
+
+    #[test]
+    fn shuffled_bridge_lines_preserve_every_line_and_order_is_seeded() {
+        let original = lines();
+        for seed in 0..16 {
+            let shuffled = shuffled_bridge_lines(&original, seed);
+            assert_eq!(shuffled.len(), original.len());
+            for line in &original {
+                assert!(shuffled.contains(line));
+            }
+            assert_eq!(shuffled, shuffled_bridge_lines(&original, seed));
+        }
+        assert!(shuffled_bridge_lines(&[], 1).is_empty());
+        assert_eq!(
+            shuffled_bridge_lines(&["only".to_owned()], 1),
+            ["only".to_owned()]
+        );
+    }
+
+    #[test]
+    fn jittered_planner_without_seed_matches_plain_planner() {
+        let policy = RecoveryBackoffPolicy::new(1_000, 60_000, 5).unwrap();
+        assert_eq!(
+            plan_automatic_recovery_jittered(true, 1, &lines(), &policy, None, 300),
+            plan_automatic_recovery(true, 1, &lines(), &policy)
+        );
+        assert!(
+            plan_automatic_recovery_jittered(false, 0, &lines(), &policy, Some(1), 300).is_none()
+        );
+        assert!(
+            plan_automatic_recovery_jittered(true, 5, &lines(), &policy, Some(1), 300).is_none()
+        );
+    }
+
+    #[test]
+    fn jittered_planner_uses_bounded_delay_and_seeded_rotation() {
+        let policy = RecoveryBackoffPolicy::new(1_000, 60_000, 5).unwrap();
+        let plan = plan_automatic_recovery_jittered(true, 1, &lines(), &policy, Some(77), 400)
+            .expect("scheduled retry");
+        assert_eq!(plan.next_attempt, 2);
+        assert!((2_000..=2_800).contains(&plan.delay_millis));
+        let rotated = plan.rotated_bridge_lines.expect("rotated lines");
+        let mut sorted_original = lines();
+        let mut sorted_rotated = rotated.clone();
+        sorted_original.sort();
+        sorted_rotated.sort();
+        assert_eq!(sorted_original, sorted_rotated);
     }
 }

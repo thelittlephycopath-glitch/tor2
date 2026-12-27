@@ -56,6 +56,8 @@ pub const EXPECTED_OPERATIONS: &[&str] = &[
     "split_tunnel_decide",
     "chain_steps",
     "service_config_parse",
+    "recovery_jittered_plan",
+    "cover_schedule_next",
 ];
 
 const WIRE_GUARD_SAMPLE: &str = "[Interface]\nPrivateKey = abc\nListenPort = 51820\nAddress = 10.0.0.1/24\n\n[Peer]\nPublicKey = def\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:1234\n";
@@ -298,6 +300,30 @@ pub fn run_all_with(iterations: usize) -> TimingReport {
         recorder.measure("service_config_parse", || {
             let text = "protocol = wireguard\nhybrid = tor_only\n";
             let _ = ServiceConfig::parse(text);
+        });
+
+        recorder.measure("recovery_jittered_plan", || {
+            let policy = crate::recovery::RecoveryBackoffPolicy::new(1_000, 60_000, 5)
+                .expect("valid policy");
+            let lines = [
+                "line-a".to_owned(),
+                "line-b".to_owned(),
+                "line-c".to_owned(),
+            ];
+            let _ = crate::recovery::plan_automatic_recovery_jittered(
+                true,
+                1,
+                &lines,
+                &policy,
+                Some(0x1234),
+                250,
+            );
+        });
+        recorder.measure("cover_schedule_next", || {
+            let mut schedule =
+                crate::cover_traffic::CoverTrafficIntervalSchedule::new(1_000, 5_000, 0x4242)
+                    .expect("valid schedule");
+            let _ = schedule.next_interval_millis();
         });
     }
     recorder.report()
