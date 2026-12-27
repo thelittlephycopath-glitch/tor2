@@ -508,7 +508,9 @@ impl ServiceConfig {
                             }
                         });
                     }
-                    config.chain = ChainSelection::with_layers(layers);
+                    if !layers.is_empty() {
+                        config.chain = ChainSelection::with_layers(layers);
+                    }
                 }
                 _ => return Err(ServiceConfigParseError::UnknownKey(key.trim().to_string())),
             }
@@ -1164,5 +1166,11 @@ chain = tor vpn
                 "satellite".to_string()
             ))
         );
+    }
+
+    #[test]
+    fn service_config_parse_keeps_the_default_chain_when_no_layers_are_given() {
+        let config = ServiceConfig::parse("chain =\n").expect("valid config");
+        assert_eq!(config.chain.steps().len(), 1);
     }
 }
