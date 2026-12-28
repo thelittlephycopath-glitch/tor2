@@ -38,6 +38,26 @@ impl Default for AutoRestart {
     }
 }
 
+/// Operation counters for a [`ServiceAutomation`].
+///
+/// Counters are incremented once per call to the corresponding public
+/// transition method; setters also trigger a reconfigure, so
+/// `reconfigures` counts every `reconfigure` call (including the ones
+/// issued by setters).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct ServiceOperationStats {
+    pub reconfigures: u64,
+    pub set_protocol: u64,
+    pub set_hybrid: u64,
+    pub set_circuit_policy: u64,
+    pub set_split_tunnel: u64,
+    pub set_chain: u64,
+    pub set_jitter: u64,
+    pub start: u64,
+    pub stop: u64,
+    pub auto_start: u64,
+}
+
 /// An automatic service controller that owns a desired selection and a
 /// ServicePlan, and starts/stops/reconfigures the plan automatically when the
 /// desired selections change.
@@ -54,6 +74,7 @@ pub struct ServiceAutomation {
     active: bool,
     auto_restart: AutoRestart,
     auto_restart_attempts: u32,
+    stats: ServiceOperationStats,
 }
 
 impl ServiceAutomation {
@@ -78,6 +99,7 @@ impl ServiceAutomation {
             active: false,
             auto_restart: AutoRestart::new(),
             auto_restart_attempts: 0,
+            stats: ServiceOperationStats::default(),
         }
     }
 
@@ -103,6 +125,7 @@ impl ServiceAutomation {
             active: false,
             auto_restart: AutoRestart::new(),
             auto_restart_attempts: 0,
+            stats: ServiceOperationStats::default(),
         }
     }
 
@@ -162,6 +185,7 @@ impl ServiceAutomation {
             Ok(()) => {
                 self.active = true;
                 self.auto_restart_attempts += 1;
+                self.stats.auto_start += 1;
                 Ok(true)
             }
             Err(e) => Err(e),
@@ -170,6 +194,7 @@ impl ServiceAutomation {
 
     /// Starts the plan and marks the controller active.
     pub fn start(&mut self) -> Result<(), ServiceError> {
+        self.stats.start += 1;
         self.plan.start()?;
         self.active = true;
         Ok(())
@@ -177,6 +202,7 @@ impl ServiceAutomation {
 
     /// Stops the plan and clears the active flag.
     pub fn stop(&mut self) -> Result<(), ServiceError> {
+        self.stats.stop += 1;
         self.plan.stop()?;
         self.active = false;
         Ok(())
@@ -190,6 +216,7 @@ impl ServiceAutomation {
         protocols: impl IntoIterator<Item = ProtocolSelection>,
         hybrid: HybridSelection,
     ) -> Result<(), ServiceError> {
+        self.stats.reconfigures += 1;
         let was_active = self.active;
         if was_active {
             self.plan.stop()?;
@@ -218,6 +245,7 @@ impl ServiceAutomation {
     /// Replaces the stored selection for the same protocol (or appends it)
     /// and reconfigures the plan automatically.
     pub fn set_protocol(&mut self, selection: ProtocolSelection) -> Result<(), ServiceError> {
+        self.stats.set_protocol += 1;
         if let Some(existing) = self
             .protocols
             .iter_mut()
@@ -233,6 +261,7 @@ impl ServiceAutomation {
 
     /// Updates the stored hybrid selection and reconfigures the plan.
     pub fn set_hybrid(&mut self, hybrid: HybridSelection) -> Result<(), ServiceError> {
+        self.stats.set_hybrid += 1;
         self.hybrid = hybrid;
         let protocols = self.protocols.clone();
         self.reconfigure(protocols, hybrid)
@@ -244,6 +273,7 @@ impl ServiceAutomation {
         &mut self,
         circuit_policy: CircuitPolicySelection,
     ) -> Result<(), ServiceError> {
+        self.stats.set_circuit_policy += 1;
         self.circuit_policy = circuit_policy;
         let protocols = self.protocols.clone();
         self.reconfigure(protocols, self.hybrid)
@@ -255,6 +285,7 @@ impl ServiceAutomation {
         &mut self,
         split_tunnel: SplitTunnelSelection,
     ) -> Result<(), ServiceError> {
+        self.stats.set_split_tunnel += 1;
         self.split_tunnel = split_tunnel;
         let protocols = self.protocols.clone();
         let hybrid = self.hybrid;
@@ -269,6 +300,7 @@ impl ServiceAutomation {
     /// Updates the chain selection and reconfigures the plan
     /// automatically.
     pub fn set_chain(&mut self, chain: ChainSelection) -> Result<(), ServiceError> {
+        self.stats.set_chain += 1;
         self.chain = chain;
         let protocols = self.protocols.clone();
         let hybrid = self.hybrid;
@@ -283,6 +315,7 @@ impl ServiceAutomation {
     /// Sets the jitter seed for start/stop ordering and reconfigures
     /// automatically.
     pub fn set_jitter(&mut self, seed: u64) -> Result<(), ServiceError> {
+        self.stats.set_jitter += 1;
         self.jitter_seed = Some(seed);
         let protocols = self.protocols.clone();
         let hybrid = self.hybrid;
@@ -292,6 +325,11 @@ impl ServiceAutomation {
     /// The jitter seed, if any.
     pub fn jitter_seed(&self) -> Option<u64> {
         self.jitter_seed
+    }
+
+    /// The operation counters for this automation controller.
+    pub fn operation_stats(&self) -> ServiceOperationStats {
+        self.stats
     }
 
     /// Enables rotating the jitter seed after every reconfigure.
@@ -718,5 +756,62 @@ mod tests {
             .expect("reconfigure");
         assert_eq!(automation.jitter_seed(), Some(55));
         assert_eq!(automation.plan().set.jitter_seed(), Some(55));
+    }
+
+    #[test]
+    fn operation_stats_count_every_transition() {
+        let protocols = vec![enabled(VpnProtocol::Tor)];
+        let mut automation =
+            ServiceAutomation::new(protocols, HybridSelection::default_selection());
+        let initial = automation.operation_stats();
+        assert_eq!(initial.reconfigures, 0);
+        automation
+            .set_protocol(ProtocolSelection {
+                selected: VpnProtocol::Mesh,
+                enabled: true,
+            })
+            .expect("set_protocol");
+        automation
+            .set_hybrid(HybridSelection::default_selection())
+            .expect("set_hybrid");
+        automation
+            .set_circuit_policy(crate::circuit_policy::CircuitPolicySelection::default_selection())
+            .expect("set_circuit_policy");
+        automation
+            .set_split_tunnel(SplitTunnelSelection::new())
+            .expect("set_split_tunnel");
+        automation
+            .set_chain(crate::chain::ChainSelection::new())
+            .expect("set_chain");
+        automation.set_jitter(7).expect("set_jitter");
+        let stats = automation.operation_stats();
+        assert_eq!(stats.set_protocol, 1);
+        assert_eq!(stats.set_hybrid, 1);
+        assert_eq!(stats.set_circuit_policy, 1);
+        assert_eq!(stats.set_split_tunnel, 1);
+        assert_eq!(stats.set_chain, 1);
+        assert_eq!(stats.set_jitter, 1);
+        // each setter triggers one reconfigure
+        assert_eq!(stats.reconfigures, 6);
+        automation.start().expect("start");
+        automation.stop().expect("stop");
+        let stats = automation.operation_stats();
+        assert_eq!(stats.start, 1);
+        assert_eq!(stats.stop, 1);
+        assert_eq!(stats.auto_start, 0);
+    }
+
+    #[test]
+    fn operation_stats_count_auto_start() {
+        let protocols = vec![enabled(VpnProtocol::Tor)];
+        let mut automation =
+            ServiceAutomation::new(protocols, HybridSelection::default_selection())
+                .with_auto_restart(AutoRestart::with_max_attempts(1));
+        assert!(!automation.is_active());
+        assert!(automation.maybe_auto_start().expect("maybe_auto_start"));
+        assert!(automation.is_active());
+        let stats = automation.operation_stats();
+        assert_eq!(stats.auto_start, 1);
+        assert_eq!(stats.start, 0);
     }
 }
