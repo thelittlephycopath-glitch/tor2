@@ -58,6 +58,7 @@ pub const EXPECTED_OPERATIONS: &[&str] = &[
     "service_config_parse",
     "recovery_jittered_plan",
     "cover_schedule_next",
+    "request_route_filter_dns",
 ];
 
 const WIRE_GUARD_SAMPLE: &str = "[Interface]\nPrivateKey = abc\nListenPort = 51820\nAddress = 10.0.0.1/24\n\n[Peer]\nPublicKey = def\nAllowedIPs = 10.0.0.2/32\nEndpoint = 1.2.3.4:1234\n";
@@ -324,6 +325,16 @@ pub fn run_all_with(iterations: usize) -> TimingReport {
                 crate::cover_traffic::CoverTrafficIntervalSchedule::new(1_000, 5_000, 0x4242)
                     .expect("valid schedule");
             let _ = schedule.next_interval_millis();
+        });
+
+        recorder.measure("request_route_filter_dns", || {
+            let mut list = crate::blocklist::Blocklist::new();
+            list.parse("0.0.0.0 ads.example.com\n");
+            let policy = crate::request_route::RequestRoutePolicy::new()
+                .with_blocklist(list)
+                .with_split_tunnel(crate::split_tunnel::SplitTunnelSelection::new());
+            let hosts = vec!["ads.example.com".to_owned(), "example.com".to_owned()];
+            let _ = policy.filter_dns_hosts(&hosts);
         });
     }
     recorder.report()

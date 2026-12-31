@@ -12,6 +12,11 @@ enum class RequestRoute {
     THROUGH_VPN
 }
 
+data class FilteredHost(
+    val host: String,
+    val route: RequestRoute
+)
+
 class RequestRoutePolicy private constructor(
     private val blocklist: Blocklist,
     private val splitTunnel: SplitTunnelSelection
@@ -36,5 +41,16 @@ class RequestRoutePolicy private constructor(
             SplitTarget.Vpn -> RequestRoute.THROUGH_VPN
             SplitTarget.Direct -> RequestRoute.DIRECT
         }
+    }
+
+    fun filterDnsHosts(hosts: List<String>): List<FilteredHost> {
+        val kept = mutableListOf<FilteredHost>()
+        for (host in hosts) {
+            val route = decide(Request("org.example.app", host))
+            if (route != RequestRoute.BLOCKED) {
+                kept.add(FilteredHost(host, route))
+            }
+        }
+        return kept
     }
 }

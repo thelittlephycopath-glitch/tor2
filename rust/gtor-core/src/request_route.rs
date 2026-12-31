@@ -31,6 +31,13 @@ pub struct RequestRoutePolicy {
     split_tunnel: crate::split_tunnel::SplitTunnelSelection,
 }
 
+/// A DNS question host that survives filtering, with its route.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilteredDnsHost {
+    pub host: String,
+    pub route: RequestRoute,
+}
+
 impl RequestRoutePolicy {
     /// Creates an empty policy: nothing is blocked and unmatched hosts go
     /// through the VPN.
@@ -65,6 +72,29 @@ impl RequestRoutePolicy {
             crate::split_tunnel::SplitTarget::Vpn => RequestRoute::ThroughVpn,
             crate::split_tunnel::SplitTarget::Direct => RequestRoute::Direct,
         }
+    }
+
+    /// Filters a batch of DNS question hosts.
+    ///
+    /// Hosts whose route is [`RequestRoute::Blocked`] are removed; the
+    /// surviving hosts keep their route and input order.
+    pub fn filter_dns_hosts(&self, hosts: &[String]) -> Vec<FilteredDnsHost> {
+        hosts
+            .iter()
+            .filter_map(|host| {
+                let request = Request {
+                    app: String::new(),
+                    host: host.clone(),
+                };
+                match self.decide(&request) {
+                    RequestRoute::Blocked => None,
+                    route => Some(FilteredDnsHost {
+                        host: host.clone(),
+                        route,
+                    }),
+                }
+            })
+            .collect()
     }
 }
 
@@ -145,5 +175,31 @@ mod tests {
             policy.decide(&request("bad.example.com")),
             RequestRoute::Blocked
         );
+    }
+
+    #[test]
+    fn filter_dns_hosts_removes_blocked_hosts_and_keeps_routes() {
+        let mut blocklist = crate::blocklist::Blocklist::new();
+        blocklist.parse("0.0.0.0 ads.example.com\n");
+        let policy = RequestRoutePolicy::new().with_blocklist(blocklist);
+        let hosts = vec!["ads.example.com".to_string(), "example.com".to_string()];
+        let filtered = policy.filter_dns_hosts(&hosts);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].host, "example.com");
+        assert_eq!(filtered[0].route, RequestRoute::ThroughVpn);
+    }
+
+    #[test]
+    fn filter_dns_hosts_keeps_direct_routed_hosts() {
+        let split_tunnel = crate::split_tunnel::SplitTunnelSelection::new()
+            .rule("ads.example.com", crate::split_tunnel::SplitTarget::Direct);
+        let policy = RequestRoutePolicy::new().with_split_tunnel(split_tunnel);
+        let hosts = vec!["ads.example.com".to_string(), "example.com".to_string()];
+        let filtered = policy.filter_dns_hosts(&hosts);
+        assert_eq!(filtered.len(), 2);
+        assert_eq!(filtered[0].host, "ads.example.com");
+        assert_eq!(filtered[0].route, RequestRoute::Direct);
+        assert_eq!(filtered[1].host, "example.com");
+        assert_eq!(filtered[1].route, RequestRoute::ThroughVpn);
     }
 }
