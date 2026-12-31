@@ -41,4 +41,15 @@ class RequestRoutePolicyTest {
             policy.decide(Request("org.example.app", "other.example.com"))
         )
     }
+
+    @Test
+    fun filterDnsHostsRemovesBlockedHostsAndKeepsRoutes() {
+        val list = Blocklist()
+        list.parse("0.0.0.0 ads.example.com\n")
+        val policy = RequestRoutePolicy.new().withBlocklist(list)
+        val filtered = policy.filterDnsHosts(listOf("ads.example.com", "example.com"))
+        assertEquals(1, filtered.size)
+        assertEquals("example.com", filtered[0].host)
+        assertEquals(RequestRoute.THROUGH_VPN, filtered[0].route)
+    }
 }
